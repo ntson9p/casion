@@ -121,6 +121,8 @@ def('inv', inv, '⁻¹', 'post', 'INV')
 def('!', '!', '!', 'post', 'SHIFT INV')
 def('%', '%', '%', 'post', 'SHIFT (')
 def('dms', '°', '°', 'post', 'DMS')
+def('min', '′', '′', 'post', '')
+def('sec', '″', '″', 'post', '')
 def('deg', '°', '°', 'post', 'SHIFT ANS 1')
 def('rad', sup('r'), 'ʳ', 'post', 'SHIFT ANS 2')
 def('gra', sup('g'), 'ᵍ', 'post', 'SHIFT ANS 3')
@@ -146,6 +148,9 @@ for (const [i, h] of ['A', 'B', 'C', 'D', 'E', 'F'].entries()) def(`h${h}`, h, h
 const two = (i: number) => String(i + 1).padStart(2, '0').split('').join(' ')
 CONSTANTS.forEach((c, i) => def(`const${i + 1}`, c.s, c.t, 'atom', `SHIFT 7 ${two(i)}`))
 CONVERSIONS.forEach((c, i) => def(`conv${i + 1}`, `${c.from}▸${c.to}`, `${c.from}▸${c.to}`, 'low', `SHIFT 8 ${two(i)}`))
+
+/** Token details; an id starting with an apostrophe is literal text used in results. */
+export const tok = (id: string): Tok => TOK[id] ?? { s: id.replace(/^'/, ''), t: id.replace(/^'/, ''), c: 'atom', k: '' }
 
 /** Statistics results, by menu position. `two` holds the paired-variable menus. */
 export const STAT_MENUS = {

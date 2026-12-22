@@ -1,5 +1,5 @@
 /** The input line: a tree of tokens and textbook templates, with a cursor. */
-import { TOK, TPL, type Node, type Row, type Tpl, type TplKind } from './tokens.ts'
+import { TOK, TPL, tok, type Node, type Row, type Tpl, type TplKind } from './tokens.ts'
 import type { ErrorPos } from './errors.ts'
 
 export interface Cursor {
@@ -246,20 +246,26 @@ export class Editor {
   }
 }
 
+const loose = (n: Node | undefined, set: string) => n === undefined || (typeof n === 'string' && (set.includes(n) || n === 'neg' || /^'[<≤▌]/.test(n) || (n.endsWith('(') && set.includes('('))))
+
 /** Plain-text form of an expression or result. */
 export function rowText(r: Row): string {
   const wrap = (x: Row) => {
     const s = rowText(x)
-    return x.length > 1 && !x.every((n) => typeof n === 'string' && TOK[n].c === 'dig') ? `(${s})` : s
+    return x.length > 1 && !x.every((n) => typeof n === 'string' && tok(n).c === 'dig') ? `(${s})` : s
   }
   let out = ''
-  for (const n of r) {
+  for (const [i, n] of r.entries()) {
     if (!isTpl(n)) {
-      out += TOK[n]?.t ?? n
+      out += tok(n).t
       continue
     }
     const s = n.s
-    if (n.t === 'frac') out += r.length > 1 && typeof r[r.indexOf(n) + 1] !== 'undefined' ? `(${wrap(s[0])}/${wrap(s[1])})` : `${wrap(s[0])}/${wrap(s[1])}`
+    if (n.t === 'frac') {
+      // Written as a/b; brackets are needed only where the neighbours would bind to it differently.
+      const text = `${wrap(s[0])}/${wrap(s[1])}`
+      out += loose(r[i - 1], '+-*(,=:') && loose(r[i + 1], '+-*),=:') ? text : `(${text})`
+    }
     else if (n.t === 'mixed') out += `${rowText(s[0])} ${wrap(s[1])}/${wrap(s[2])}`
     else if (n.t === 'sqrt') out += `√${wrap(s[0])}`
     else if (n.t === 'cbrt') out += `³√${wrap(s[0])}`

@@ -107,7 +107,14 @@ export const neg = (a: Real): Real => ({ k: 'r', d: a.d.neg().plus(0), x: X.neg(
 export const abs = (a: Real): Real => (a.d.isNeg() ? neg(a) : a)
 
 const sumFlags = (a: Real, b: Real) => ((a.f | b.f) & 7) | (a.f & b.f & DMS) | ((a.f & DMS) && isZero(b) ? DMS : 0) | ((b.f & DMS) && isZero(a) ? DMS : 0)
-export const add = (a: Real, b: Real): Real => pick(X.add(a.x, b.x), () => a.d.plus(b.d), sumFlags(a, b), clsOf(a))
+/** When two inexact values cancel down to the last digit, the leftover is noise and becomes zero. */
+function plus(a: Decimal, b: Decimal): Decimal {
+  const s = a.plus(b)
+  if (s.isZero() || a.isZero() || b.isZero()) return s
+  const C = a.constructor as DClass
+  return s.e < Math.max(a.e, b.e) - C.precision + 2 ? new C(0) : s
+}
+export const add = (a: Real, b: Real): Real => pick(X.add(a.x, b.x), () => plus(a.d, b.d), sumFlags(a, b), clsOf(a))
 export const sub = (a: Real, b: Real): Real => add(a, neg(b))
 export const mul = (a: Real, b: Real): Real => {
   const dms = (a.f & DMS) !== (b.f & DMS) ? DMS : 0
@@ -127,6 +134,8 @@ export function frac(a: Real, b: Real): Real {
 }
 export const inv = (a: Real): Real => div(int(1, clsOf(a)), a)
 
+/** x² and x³: zero is allowed. */
+export const powInt2 = (a: Real, n: number): Real => (isZero(a) ? int(0, clsOf(a)) : powInt(a, n))
 export function powInt(a: Real, n: number): Real {
   const C = clsOf(a)
   if (isZero(a)) {
@@ -246,11 +255,11 @@ export function toRational(d: Decimal, digits: number, tol = 2e-15): Rat | undef
 }
 
 /** An exact value for a computed decimal: a fraction, or a simple multiple of pi. */
-export function recognise(d: Decimal): Exact | undefined {
-  const q = toRational(d, 9)
+export function recognise(d: Decimal, tol = 2e-15): Exact | undefined {
+  const q = toRational(d, 9, tol)
   if (q) return X.fromRat(X.rat(q.n, q.d))
   if (d.abs().gte(1e6)) return undefined
-  const p = toRational(new W34(d).div(PIW), 5, 1e-14)
+  const p = toRational(new W34(d).div(PIW), 5, Math.max(tol, 1e-14))
   return p && p.n !== 0n ? X.fromRat(X.rat(p.n, p.d), 1) : undefined
 }
 
@@ -462,5 +471,7 @@ export function lcm(a: Real, b: Real): Real {
 }
 export const trunc = (a: Real): Real => withInt({ k: 'r', d: a.d.trunc().plus(0), f: 0 })
 export const floor = (a: Real): Real => withInt({ k: 'r', d: a.d.floor().plus(0), f: 0 })
+/** The same number at another precision. */
+export const lift = (a: Real, C: DClass): Real => (clsOf(a) === C ? a : { k: 'r', d: a.x ? toDec(a.x, C) : new C(a.d).toSignificantDigits(C.precision), x: a.x, f: a.f })
 /** Drop the exact form, keeping the decimal. */
 export const decimalOnly = (d: Decimal): Real => ({ k: 'r', d: check(d), f: LIT })
