@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+.vercel/
+*.log
+.env*
+!.env.example
+coverage/
+test-results/
