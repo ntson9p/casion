@@ -125,7 +125,7 @@ export class Machine {
 
   constructor(opt: MachineOptions = {}) {
     this.rng = (opt.seed ?? 1) >>> 0
-    this.maxWork = opt.maxWork ?? 60000
+    this.maxWork = opt.maxWork ?? 20000
     this.ui = new CalcUi(this)
   }
 
@@ -703,6 +703,21 @@ export class Machine {
   }
 
   /** Run something that may fail; show the error screen if it does. */
+  /** For programs: every form of the result on screen that S⇔D steps through. */
+  forms(): View[] {
+    return this.ui instanceof CalcUi && this.ui.res ? this.ui.res.st.views : []
+  }
+  /** For programs: all solutions behind the current EQN or RATIO screen. */
+  solutions(): Solution[] | undefined {
+    return this.ui instanceof SolutionsUi ? this.ui.items : undefined
+  }
+  /** For programs: every value of the table on screen, including rows scrolled out of sight. */
+  table(): (Real | 'ERROR' | undefined)[][] | undefined {
+    if (!(this.ui instanceof GridUi)) return undefined
+    const { spec } = this.ui
+    return Array.from({ length: spec.rows() }, (_, r) => spec.cols.map((_, c) => spec.get(r, c)))
+  }
+
   attempt(f: () => void, fix: { ed?: Editor; back: () => void; clear: () => void }) {
     try {
       f()
@@ -1249,7 +1264,7 @@ class PromptUi implements Ui {
   }
 }
 
-interface Solution {
+export interface Solution {
   label: string
   v?: Root
   text?: string

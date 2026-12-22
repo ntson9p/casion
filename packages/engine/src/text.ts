@@ -210,7 +210,9 @@ class Reader {
   call(name: string, out: Row, at: number): boolean {
     if (name === 'const') {
       const m = this.eat(/\s*([^)]+?)\s*\)/)
-      const i = m ? (/^\d+$/.test(m[1]) ? Number(m[1]) - 1 : CONSTANTS.findIndex((c) => c.t === m[1])) : -1
+      const like = CONSTANTS.filter((c) => c.t.toLowerCase() === m?.[1].toLowerCase())
+      const exact = CONSTANTS.find((c) => c.t === m?.[1]) ?? (like.length === 1 ? like[0] : undefined)
+      const i = m && /^\d+$/.test(m[1]) ? Number(m[1]) - 1 : exact ? CONSTANTS.indexOf(exact) : -1
       if (!CONSTANTS[i]) this.fail('Unknown constant', at)
       out.push(`const${i + 1}`)
       return true
