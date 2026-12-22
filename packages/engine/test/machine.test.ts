@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest'
-import { KEY_IDS, Machine, describe, frameText, parseKeys, renderLcd, restoreMemory, saveMemory } from '../src/index.ts'
+import { KEY_IDS, Machine, describe, frameText, parseKeys, renderLcd, Session, restoreMemory, saveMemory, sessionCoversKeyboard } from '../src/index.ts'
 
 const result = (m: Machine) => describe(m.display()).result
 
@@ -20,6 +20,20 @@ group('memory', () => {
   })
   it('falls back to a fresh calculator', () => {
     for (const bad of [null, '', '{', '{"v":1}', '{"v":1,"mode":"COMP","set":{},"vars":{},"ans":{"k":"r"}}']) expect(result(restoreMemory(bad).type(parseKeys('1+1=')))).toBe('2')
+  })
+})
+
+group('session', () => {
+  it('rebuilds the same calculator from its id', () => {
+    expect(sessionCoversKeyboard()).toBe(true)
+    const s = new Session(12345).press(parseKeys('SHIFT . = SHIFT RCL NEG 2 SQRT 3 ='))
+    const t = Session.open(s.id)
+    expect(t.id).toBe(s.id)
+    expect(t.machine.display()).toEqual(s.machine.display())
+    expect(describe(t.press(parseKeys('RCL NEG')).machine.display())).toEqual(describe(s.press(parseKeys('RCL NEG')).machine.display()))
+  })
+  it('refuses anything else', () => {
+    for (const bad of ['', 'c1', 'c1..', 'c1.a.$', 'c1.a._', 'c2.a.A']) expect(() => Session.open(bad), bad).toThrow('calculator_id')
   })
 })
 

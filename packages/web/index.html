@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>casion, a scientific calculator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A web scientific calculator with every key and mode of the fx-570VN PLUS (2nd edition). Works offline, and AI agents can use it over MCP." />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfcff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17132b" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <main>
+      <div id="calc"></div>
+      <div class="side">
+        <div>
+          <h1 data-t="title"></h1>
+          <p data-t="lead"></p>
+        </div>
+        <form id="type" autocomplete="off">
+          <label for="expr" data-t="typeLabel"></label>
+          <div class="row">
+            <input id="expr" name="expr" inputmode="text" spellcheck="false" autocapitalize="off" placeholder="sqrt(8)/3 + sin(30)" />
+            <button class="pen" data-t="typeGo"></button>
+          </div>
+          <p id="expr-note" data-t="typeHint" role="status"></p>
+          <div id="expr-keys" hidden></div>
+        </form>
+        <div>
+          <details>
+            <summary data-t="agents"></summary>
+            <div>
+              <p id="agent-text"></p>
+              <div class="code"><code id="agent-code"></code><button type="button" id="copy" class="pen" data-t="copy"></button></div>
+              <p data-t="agentsMore"></p>
+            </div>
+          </details>
+          <details>
+            <summary data-t="shortcuts"></summary>
+            <div><table><tbody id="shortcuts"></tbody></table></div>
+          </details>
+          <details>
+            <summary data-t="about"></summary>
+            <div><p data-t="aboutText"></p></div>
+          </details>
+        </div>
+        <footer>
+          <button type="button" id="lang" class="text" data-t="lang"></button>
+          <a href="https://github.com/ntson9p/casion" data-t="source"></a>
+        </footer>
+      </div>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,48 @@
+export type Lang = 'en' | 'vi'
+
+const EN = {
+  title: 'casion, a scientific calculator',
+  lead: 'Every key and mode of the fx-570VN PLUS (2nd edition), in your browser. It works offline, and AI agents can use it too.',
+  screen: 'Calculator display',
+  typeLabel: 'Type or paste maths',
+  typeGo: 'Press the keys',
+  typeHint: 'The calculator presses the keys for you, so you can see how to enter it.',
+  typeKeys: 'Keys pressed',
+  typeError: 'Cannot read this',
+  shortcuts: 'Computer keyboard',
+  agents: 'Use it from an AI agent',
+  agentsOn: 'Add this address as a custom connector in Claude, or in any app that speaks MCP:',
+  agentsOff: 'This page is running without its agent server. To run both on your own computer:',
+  agentsMore: 'The agent can calculate directly, press keys step by step, or show this calculator inside the chat.',
+  copy: 'Copy',
+  copied: 'Copied',
+  about: 'About',
+  aboutText: 'An independent project, written from the published user’s guide. Not made or endorsed by CASIO. Memory, setup and mode stay in this browser only.',
+  source: 'Source code',
+  lang: 'Tiếng Việt',
+  names: { digits: 'Digits and operators', enter: 'Equals', del: 'Delete', ac: 'All clear', arrows: 'Move the cursor', shift: 'SHIFT, ALPHA', fn: 'sin, cos, tan', logs: 'log, ln, √', pow: 'Power, square, fraction', consts: 'π, e, Ans', vars: 'Variables', sd: 'S⇔D, minus sign', mode: 'MODE, SETUP, CALC', paste: 'Paste maths, copy the result' },
+}
+type Text = typeof EN
+const VI: Text = {
+  title: 'casion, máy tính khoa học',
+  lead: 'Đủ mọi phím và chế độ của fx-570VN PLUS (phiên bản 2), ngay trên trình duyệt. Dùng được khi không có mạng, và trợ lý AI cũng dùng được.',
+  screen: 'Màn hình máy tính',
+  typeLabel: 'Gõ hoặc dán biểu thức',
+  typeGo: 'Bấm phím giúp tôi',
+  typeHint: 'Máy sẽ tự bấm từng phím, nhờ đó bạn biết cách nhập biểu thức.',
+  typeKeys: 'Các phím đã bấm',
+  typeError: 'Không đọc được biểu thức này',
+  shortcuts: 'Bàn phím máy vi tính',
+  agents: 'Dùng cùng trợ lý AI',
+  agentsOn: 'Thêm địa chỉ này làm trình kết nối tùy chỉnh trong Claude, hoặc trong ứng dụng bất kỳ hỗ trợ MCP:',
+  agentsOff: 'Trang này đang chạy không kèm máy chủ cho trợ lý AI. Để chạy cả hai trên máy của bạn:',
+  agentsMore: 'Trợ lý AI có thể tính trực tiếp, bấm từng phím, hoặc hiện máy tính này ngay trong khung trò chuyện.',
+  copy: 'Sao chép',
+  copied: 'Đã chép',
+  about: 'Giới thiệu',
+  aboutText: 'Dự án độc lập, viết theo sách hướng dẫn sử dụng đã công bố. Không do CASIO sản xuất hay bảo trợ. Bộ nhớ, cài đặt và chế độ chỉ lưu trong trình duyệt này.',
+  source: 'Mã nguồn',
+  lang: 'English',
+  names: { digits: 'Chữ số và phép tính', enter: 'Dấu bằng', del: 'Xóa', ac: 'Xóa hết', arrows: 'Di chuyển con trỏ', shift: 'SHIFT, ALPHA', fn: 'sin, cos, tan', logs: 'log, ln, √', pow: 'Lũy thừa, bình phương, phân số', consts: 'π, e, Ans', vars: 'Biến nhớ', sd: 'S⇔D, dấu âm', mode: 'MODE, SETUP, CALC', paste: 'Dán biểu thức, chép kết quả' },
+}
+export const TEXT: Record<Lang, Text> = { en: EN, vi: VI }

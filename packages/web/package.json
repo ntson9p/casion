@@ -1,0 +1,16 @@
+{
+  "name": "@casion/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node build-chat.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@casion/engine": "0.1.0",
+    "@fontsource/be-vietnam-pro": "^5.2.5",
+    "@modelcontextprotocol/ext-apps": "^2.2.0"
+  }
+}
