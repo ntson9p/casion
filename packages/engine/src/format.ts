@@ -36,7 +36,7 @@ export function numberRow(d: Decimal, g: Digits): Row {
   const { s, e } = digitsOf(d, g)
   return e === undefined ? digits(s) : sciRow(s, e)
 }
-const sciRow = (s: string, e: number): Row => [...digits(s), "'×₁₀", { t: 'pow', s: [digits(String(e))] }]
+const sciRow = (s: string, e: number): Row => [...digits(s), "'⏨", { t: 'pow', s: [digits(String(e))] }]
 
 const len = (n: bigint) => (n < 0n ? -n : n).toString().length
 /** Digits a mixed number needs, separators included. */

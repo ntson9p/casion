@@ -234,19 +234,19 @@ export class Machine {
         if (this.mode === 'BASE-N' || this.mode === 'TABLE') return
         return this.openTwoDigit('CONVERSION', (n) => this.ui.act(`T:conv${n}`))
       case 'hyp':
-        return this.pick(['1:sinh   2:cosh', '3:tanh   4:sinh⁻¹', '5:cosh⁻¹ 6:tanh⁻¹'], ['sinh(', 'cosh(', 'tanh(', 'asinh(', 'acosh(', 'atanh('])
+        return this.pick(['1:sinh  2:cosh', '3:tanh  4:sinh⁻¹', '5:cosh⁻¹6:tanh⁻¹'], ['sinh(', 'cosh(', 'tanh(', 'asinh(', 'acosh(', 'atanh('])
       case 'drg':
-        return this.pick(['1:°      2:ʳ', '3:ᵍ'], ['deg', 'rad', 'gra'])
+        return this.pick(['1:°     2:ʳ', '3:ᵍ'], ['deg', 'rad', 'gra'])
       case 'cmplx':
-        if (this.mode === 'CMPLX') this.pick(['1:arg    2:Conjg', '3:▸r∠θ   4:▸a+b𝑖'], ['arg(', 'Conjg(', '▸r∠θ', '▸a+bi'])
+        if (this.mode === 'CMPLX') this.pick(['1:arg   2:Conjg', '3:▸r∠θ  4:▸a+b𝑖'], ['arg(', 'Conjg(', '▸r∠θ', '▸a+bi'])
         return
       case 'base':
         if (this.mode !== 'BASE-N') return
         this.menu = {
           p: 0,
           pages: [
-            { lines: ['1:and    2:or', '3:xor    4:xnor', '5:Not    6:Neg'], on: this.tokens(['and', 'or', 'xor', 'xnor', 'Not(', 'Neg(']) },
-            { lines: ['1:d      2:h', '3:b      4:o'], on: this.tokens(['base-d', 'base-h', 'base-b', 'base-o']) },
+            { lines: ['1:and   2:or', '3:xor   4:xnor', '5:Not   6:Neg'], on: this.tokens(['and', 'or', 'xor', 'xnor', 'Not(', 'Neg(']) },
+            { lines: ['1:d     2:h', '3:b     4:o'], on: this.tokens(['base-d', 'base-h', 'base-b', 'base-o']) },
           ],
         }
         return
@@ -326,8 +326,8 @@ export class Machine {
   private openMode() {
     const go = (m: Mode) => () => this.enter(m)
     this.openMenu([
-      { lines: ['1:COMP   2:CMPLX', '3:STAT   4:BASE-N', '5:EQN    6:MATRIX', '7:TABLE  8:VECTOR'], on: { 1: go('COMP'), 2: go('CMPLX'), 3: go('STAT'), 4: go('BASE-N'), 5: go('EQN'), 6: go('MATRIX'), 7: go('TABLE'), 8: go('VECTOR') } },
-      { lines: ['1:INEQ   2:RATIO', '3:DIST'], on: { 1: go('INEQ'), 2: go('RATIO'), 3: go('DIST') } },
+      { lines: ['1:COMP  2:CMPLX', '3:STAT  4:BASE-N', '5:EQN   6:MATRIX', '7:TABLE 8:VECTOR'], on: { 1: go('COMP'), 2: go('CMPLX'), 3: go('STAT'), 4: go('BASE-N'), 5: go('EQN'), 6: go('MATRIX'), 7: go('TABLE'), 8: go('VECTOR') } },
+      { lines: ['1:INEQ  2:RATIO', '3:DIST'], on: { 1: go('INEQ'), 2: go('RATIO'), 3: go('DIST') } },
     ])
   }
 
@@ -373,9 +373,9 @@ export class Machine {
     const digits = (mode: 'Fix' | 'Sci') => () => this.openMenu([{ lines: [`${mode} 0~9?`], on: Object.fromEntries([...'0123456789'].map((d) => [d, go(() => (s.digits = { mode, n: Number(d) }))])) }])
     this.openMenu([
       {
-        lines: ['1:MthIO  2:LineIO', '3:Deg    4:Rad', '5:Gra    6:Fix', '7:Sci    8:Norm'],
+        lines: ['1:MthIO 2:LineIO', '3:Deg   4:Rad', '5:Gra   6:Fix', '7:Sci   8:Norm'],
         on: {
-          1: sub(['1:MathO  2:LineO'], { 1: () => io('MathO'), 2: () => io('LineO') }),
+          1: sub(['1:MathO 2:LineO'], { 1: () => io('MathO'), 2: () => io('LineO') }),
           2: go(() => io('LineIO')),
           3: go(() => (s.angle = 'Deg')), 4: go(() => (s.angle = 'Rad')), 5: go(() => (s.angle = 'Gra')),
           6: digits('Fix'), 7: digits('Sci'),
@@ -383,14 +383,14 @@ export class Machine {
         },
       },
       {
-        lines: ['1:ab/c   2:d/c', '3:CMPLX  4:STAT', '5:TABLE  6:Rdec', '7:Disp   8:◂CONT▸'],
+        lines: ['1:ab/c  2:d/c', '3:CMPLX 4:STAT', '5:TABLE 6:Rdec', '7:Disp  8:◂CONT▸'],
         on: {
           1: go(() => (s.mixed = true)), 2: go(() => (s.mixed = false)),
-          3: sub(['1:a+b𝑖   2:r∠θ'], { 1: () => (s.complex = 'a+bi'), 2: () => (s.complex = 'r∠θ') }),
-          4: sub(['Frequency?', '1:ON     2:OFF'], { 1: () => this.setFreq(true), 2: () => this.setFreq(false) }),
-          5: sub(['1:f(x)   2:f,g'], { 1: () => (s.tableG = false), 2: () => (s.tableG = true) }),
-          6: sub(['1:ON     2:OFF'], { 1: () => (s.recurring = true), 2: () => (s.recurring = false) }),
-          7: sub(['1:Dot    2:Comma'], { 1: () => (s.comma = false), 2: () => (s.comma = true) }),
+          3: sub(['1:a+b𝑖  2:r∠θ'], { 1: () => (s.complex = 'a+bi'), 2: () => (s.complex = 'r∠θ') }),
+          4: sub(['Frequency?', '1:ON    2:OFF'], { 1: () => this.setFreq(true), 2: () => this.setFreq(false) }),
+          5: sub(['1:f(x)  2:f,g'], { 1: () => (s.tableG = false), 2: () => (s.tableG = true) }),
+          6: sub(['1:ON    2:OFF'], { 1: () => (s.recurring = true), 2: () => (s.recurring = false) }),
+          7: sub(['1:Dot   2:Comma'], { 1: () => (s.comma = false), 2: () => (s.comma = true) }),
           8: () => this.openContrast(),
         },
       },
@@ -425,7 +425,7 @@ export class Machine {
       this.vcts = {}
     }
     this.openMenu([{
-      lines: ['Clear?', '1:Setup  2:Memory', '3:All'],
+      lines: ['Clear?', '1:Setup 2:Memory', '3:All'],
       on: { 1: ask('Setup', setup), 2: ask('Memory', memory), 3: ask('All', () => {
         memory()
         setup()
@@ -447,7 +447,7 @@ export class Machine {
       this.ui = this.statGrid()
     }
     this.openMenu([{
-      lines: ['1:1-VAR  2:A+BX', '3:_+CX²  4:ln X', '5:𝑒^X    6:A•B^X', '7:A•X^B  8:1/X'],
+      lines: ['1:1-VAR 2:A+BX', '3:_+CX² 4:ln X', '5:𝑒^X   6:A•B^X', '7:A•X^B 8:1/X'],
       on: Object.fromEntries(STAT_TYPES.map((t, i) => [i + 1, go(t)])),
     }])
   }
@@ -476,14 +476,14 @@ export class Machine {
     if (!s) return this.openStatType()
     const type = () => this.openStatType()
     const data = () => (this.ui = this.statGrid())
-    if (this.ui instanceof GridUi) return this.openMenu([{ lines: ['1:Type   2:Data', '3:Edit'], on: { 1: type, 2: data, 3: () => this.openEdit() } }])
+    if (this.ui instanceof GridUi) return this.openMenu([{ lines: ['1:Type  2:Data', '3:Edit'], on: { 1: type, 2: data, 3: () => this.openEdit() } }])
     const one = s.type === '1-VAR'
     const quad = s.type === '_+CX²'
     const list = (ids: readonly string[]) => () => {
       const lines: string[] = []
       ids.forEach((id, i) => {
         const text = `${i + 1}:${TOK[id].s}`
-        if (i % 2) lines[lines.length - 1] = lines.at(-1)!.padEnd(9) + text
+        if (i % 2) lines[lines.length - 1] = lines.at(-1)!.padEnd(8) + text
         else lines.push(text)
       })
       this.openMenu([{ lines, on: this.tokens(ids) }])
@@ -491,13 +491,13 @@ export class Machine {
     const m = one ? STAT_MENUS.one : STAT_MENUS.two
     const five = one ? ['P(', 'Q(', 'R(', '▸t'] : quad ? [...STAT_MENUS.regQuad, 'x̂1', 'x̂2', 'ŷ'] : [...STAT_MENUS.reg, 'x̂', 'ŷ']
     this.openMenu([{
-      lines: ['1:Type   2:Data', '3:Sum    4:Var', one ? '5:Distr  6:MinMax' : '5:Reg    6:MinMax'],
+      lines: ['1:Type  2:Data', '3:Sum   4:Var', one ? '5:Distr 6:MinMax' : '5:Reg   6:MinMax'],
       on: { 1: type, 2: data, 3: list(m.Sum), 4: list(m.Var), 5: list(five), 6: list(m.MinMax) },
     }])
   }
   private openEdit() {
     const g = this.ui as GridUi
-    this.openMenu([{ lines: ['1:Ins    2:Del-A'], on: { 1: () => g.insertRow(), 2: () => g.clearAll() } }])
+    this.openMenu([{ lines: ['1:Ins   2:Del-A'], on: { 1: () => g.insertRow(), 2: () => g.clearAll() } }])
   }
 
   // -------------------------------------------------------------- MATRIX and VECTOR
@@ -515,7 +515,7 @@ export class Machine {
         this.vcts[name] = V.vct(Array.from({ length: n }, zero))
         this.ui = this.cellGrid(name)
       }
-      this.openMenu([{ lines: [`${name}(m)  m?`, '1:3      2:2'], on: { 1: go(3), 2: go(2) } }])
+      this.openMenu([{ lines: [`${name}(m)  m?`, '1:3     2:2'], on: { 1: go(3), 2: go(2) } }])
       return
     }
     const go = (r: number, c: number) => () => {
@@ -523,8 +523,8 @@ export class Machine {
       this.ui = this.cellGrid(name)
     }
     this.openMenu([
-      { lines: [`${name}(m×n) m×n?`, '1:3×3    2:3×2', '3:3×1    4:2×3', '5:2×2    6:2×1'], on: { 1: go(3, 3), 2: go(3, 2), 3: go(3, 1), 4: go(2, 3), 5: go(2, 2), 6: go(2, 1) } },
-      { lines: [`${name}(m×n) m×n?`, '1:1×3    2:1×2', '3:1×1'], on: { 1: go(1, 3), 2: go(1, 2), 3: go(1, 1) } },
+      { lines: [`${name}(m×n) m×n?`, '1:3×3   2:3×2', '3:3×1   4:2×3', '5:2×2   6:2×1'], on: { 1: go(3, 3), 2: go(3, 2), 3: go(3, 1), 4: go(2, 3), 5: go(2, 2), 6: go(2, 1) } },
+      { lines: [`${name}(m×n) m×n?`, '1:1×3   2:1×2', '3:1×1'], on: { 1: go(1, 3), 2: go(1, 2), 3: go(1, 1) } },
     ])
   }
   /** Editor for a matrix or vector; the answer matrix is read-only. */
@@ -574,7 +574,7 @@ export class Machine {
       else this.openDim(kind, n)
     }
     this.openMenu([{
-      lines: ['1:Dim    2:Data', `3:${kind}A   4:${kind}B`, `5:${kind}C   6:${kind}Ans`, kind === 'Mat' ? '7:det    8:Trn' : '7:Dot'],
+      lines: ['1:Dim   2:Data', `3:${kind}A   4:${kind}B`, `5:${kind}C   6:${kind}Ans`, kind === 'Mat' ? '7:det   8:Trn' : '7:Dot'],
       on: { 1: () => this.openWhich(kind, (n) => this.openDim(kind, n)), 2: () => this.openWhich(kind, data), ...tokens },
     }])
   }
@@ -653,7 +653,7 @@ export class Machine {
   // -------------------------------------------------------------- DIST
 
   private openDistType() {
-    const vary = (d: Dist) => () => this.openMenu([{ lines: ['1:List   2:Var'], on: { 1: () => (this.ui = new DistListUi(this, d)), 2: () => (this.ui = new DistUi(this, d)) } }])
+    const vary = (d: Dist) => () => this.openMenu([{ lines: ['1:List  2:Var'], on: { 1: () => (this.ui = new DistListUi(this, d)), 2: () => (this.ui = new DistUi(this, d)) } }])
     const go = (d: Dist) => () => (this.ui = new DistUi(this, d))
     const D = DISTS
     this.openMenu([
@@ -664,7 +664,7 @@ export class Machine {
   private openDistMenu() {
     const g = this.ui
     const type = () => this.openDistType()
-    if (g instanceof DistListUi) this.openMenu([{ lines: ['1:Type   2:Edit'], on: { 1: type, 2: () => this.openMenu([{ lines: ['1:Ins    2:Del-A'], on: { 1: () => g.grid.insertRow(), 2: () => g.grid.clearAll() } }]) } }])
+    if (g instanceof DistListUi) this.openMenu([{ lines: ['1:Type  2:Edit'], on: { 1: type, 2: () => this.openMenu([{ lines: ['1:Ins   2:Del-A'], on: { 1: () => g.grid.insertRow(), 2: () => g.grid.clearAll() } }]) } }])
     else this.openMenu([{ lines: ['1:Type'], on: { 1: type } }])
   }
 

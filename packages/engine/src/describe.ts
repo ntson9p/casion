@@ -38,7 +38,7 @@ function withCursor(row: Row, cur?: Cursor): Row {
 }
 export function viewText(v: View, comma = false): string {
   const t = (r: Row) => {
-    const s = rowText(r).replace(/×₁₀\^\(?(-?\d+)\)?/g, '×10^$1')
+    const s = rowText(r).replace(/⏨\^\(?(-?\d+)\)?/g, '×10^$1')
     return comma ? s.replace(/,/g, ';').replace(/\./g, ',') : s
   }
   const first = (v.label ?? '') + t(v.row)
