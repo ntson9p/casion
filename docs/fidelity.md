@@ -21,7 +21,7 @@ report you can make: say which keys you pressed and what each screen showed.
 | Behaviour | What this calculator does |
 |---|---|
 | The − key at the start of a number | Accepted as a minus sign, like (−) |
-| Norm 2 with small numbers | Shows at most 12 decimals |
+| Norm 2 with small numbers | From 10⁻⁹ up, shows at most 12 decimals; smaller numbers use a power of ten |
 | Last digits | The real calculator's internal rounding is not published, so the last of 15 digits may differ |
 | No or infinite solutions in EQN | `No-Solution` and `Infinite Sol` |
 | Inverse Normal result label | `xInv=` |
