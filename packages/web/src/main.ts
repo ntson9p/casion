@@ -128,7 +128,7 @@ function words() {
   $('#shortcuts').innerHTML = ([
     ['0–9 + - * / ( ) .', n.digits], ['Enter', n.enter], ['Backspace', n.del], ['Esc', n.ac], ['←  ↑  →  ↓', n.arrows], ['[  ]', n.shift], ['s  c  t', n.fn], ['g  l  r', n.logs], ['^  q  f', n.pow], ['p  e  a', n.consts], ['A–F  X  Y  M', n.vars], ['d  n', n.sd], ['m  u  w', n.mode], ['Ctrl+V  Ctrl+C', n.paste],
   ] as const).map(([k, v]) => `<tr><td>${k.split(/  +/).map((x) => `<kbd>${x}</kbd>`).join(' ')}</td><td>${v}</td></tr>`).join('')
-  $('#agent-text').textContent = agentUrl ? t.agentsOn : t.agentsOff
+  $('#agent-text').textContent = !agentUrl ? t.agentsOff : /^(localhost|127\.|\[::1\])/.test(location.hostname) ? t.agentsLocal : t.agentsOn
   $('#agent-code').textContent = agentUrl || RUN
   calc.el.querySelector('canvas')!.setAttribute('aria-label', t.screen)
 }

@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages/*/src", "packages/*/test", "packages/*/*.ts"]
+  "include": ["packages/*/src", "packages/*/test", "packages/web/browser-test", "vitest.browser.config.ts", "packages/*/*.ts"]
 }

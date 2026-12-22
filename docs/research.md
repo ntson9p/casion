@@ -1,6 +1,6 @@
 # Research
 
-Findings gathered before writing code (December 2026). Items marked *open* are waiting for a decision.
+Findings gathered before writing code (December 2026), and the decisions that followed.
 
 ## 1. The model
 
@@ -23,7 +23,7 @@ Findings gathered before writing code (December 2026). Items marked *open* are w
   multiplication (`6/2(1+2)` is `6/(2(1+2))`), input range of every function, the limits of the exact
   root form, recurring-decimal rules, the 99-byte input limit and all error types.
 
-**Verdict:** a good choice, *open* for confirmation. The engine will keep model facts (keys, menus,
+**Decision:** this model. The engine will keep model facts (keys, menus,
 limits) in data, separate from the maths, so another model can be added later.
 
 ## 2. How to build the calculator core
@@ -54,15 +54,20 @@ Exact results (fractions, roots, multiples of pi) need a separate exact number t
   clients from [one endpoint][sdk], so nothing special is needed for older clients.
 - [MCP Apps][apps] lets the server show an interactive UI in the chat. Listed as supported by Claude,
   Claude Desktop, VS Code Copilot, Microsoft 365 Copilot, Goose and others.
+- State between key presses needs no storage: the handle given to the agent contains every key pressed so
+  far, and replaying them rebuilds the calculator.
+- **Decision:** calculation tools, key-by-key control and the calculator shown in chat; no stored user data.
 - WebMCP (a page offering tools to a browser's own agent) is not ready to rely on: a Chrome trial whose
   API has moved from `navigator.modelContext` to `document.modelContext`, and whose [current draft][webmcp]
   registers tools on `window.toolManager`.
 
-## 4. Hosting (*open*)
+## 4. Hosting
+
+**Decision:** choose later. The code stays portable: see [hosting.md](hosting.md).
 
 | Host | Free plan | Note |
 |---|---|---|
-| Cloudflare Workers | 100,000 requests/day, **10 ms CPU per request** | Heavy integrals can exceed 10 ms; the paid plan lifts this |
+| Cloudflare Workers | 100,000 requests/day, **10 ms CPU per request** | Typical requests measured 2 to 5 ms; heavy integrals exceed 10 ms. The paid plan lifts this |
 | Vercel Hobby | 1M calls and 4 CPU-hours/month, up to 300 s per call | Check the plan's terms before any commercial use |
 | GitHub Pages | Static files only | Fine for the web page, cannot host a remote MCP server |
 

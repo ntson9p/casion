@@ -3,7 +3,6 @@
   "private": true,
   "version": "0.1.0",
   "description": "A web scientific calculator that behaves like the fx-570VN PLUS (2nd edition), usable by people and by AI agents over MCP",
-  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -16,11 +15,13 @@
     "build": "npm run build -w @casion/web && npm run build -w @casion/mcp",
     "start": "node packages/mcp/dist/http.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
+    "playwright": "^1.63.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

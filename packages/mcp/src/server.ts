@@ -12,7 +12,7 @@ const PAGE = 'ui://casion/calculator.html'
 
 const INSTRUCTIONS = `casion is a scientific calculator that behaves like the fx-570VN PLUS (2nd edition). Use it for exact arithmetic instead of working numbers out yourself.
 - calculate handles most things. Results come exact where possible (2√3, 7/6) and as a decimal with up to 15 digits.
-- Angles are in DEGREES unless you say otherwise.
+- Angles are in DEGREES unless you say otherwise. That includes sin, cos and tan inside integrals, derivatives and sums, so set angle to "radians" for calculus.
 - The specialised tools solve equations, inequalities, statistics, tables, matrices, vectors, number bases and distributions.
 - Every result includes "keys": what a person would press on the real calculator. Share them when someone wants to learn how to do it by hand.
 - press_keys works the calculator key by key. Nothing is stored on the server: pass the returned calculator_id to continue from the same state.`
@@ -20,7 +20,7 @@ const INSTRUCTIONS = `casion is a scientific calculator that behaves like the fx
 const num = z.union([z.number(), z.string()])
 const value = num.describe('A number, or an expression such as "1/3", "sqrt(2)" or "2pi"')
 const values = (min: number, max: number) => z.array(num).min(min).max(max)
-const angle = z.enum(['degrees', 'radians', 'gradians']).optional().describe('Angle unit. Default: degrees')
+const angle = z.enum(['degrees', 'radians', 'gradians']).optional().describe('Angle unit. Default: degrees. Use radians for calculus with sin, cos or tan')
 const variables = z.partialRecord(z.enum(['A', 'B', 'C', 'D', 'E', 'F', 'X', 'Y', 'M']), num)
 const id = z.string().max(4100)
 

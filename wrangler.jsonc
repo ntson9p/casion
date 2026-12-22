@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers: `npm run build && npx wrangler deploy`
+  "name": "casion",
+  "main": "packages/mcp/dist/fetch.js",
+  "compatibility_date": "2026-07-28",
+  "assets": {
+    "directory": "packages/mcp/dist/public",
+    // These two are answered by the server; every other path is a file.
+    "run_worker_first": ["/mcp", "/mcp-info.json"]
+  }
+}
