@@ -1,8 +1,12 @@
 /** The 40 scientific constants (CODATA 2014) and 40 unit conversions (NIST SP 811, 2008). */
 
-/** Mark a character as a subscript or superscript for the LCD font. */
-export const sub = (s: string) => [...s].map((c) => String.fromCharCode(0xe100 + c.charCodeAt(0))).join('')
-export const sup = (s: string) => [...s].map((c) => String.fromCharCode(0xe300 + c.charCodeAt(0))).join('')
+import { sub, sup } from './glyphs.ts'
+
+export { sub, sup }
+export { ENG_POWER } from './science.ts'
+import { UNIT_LIST, type Unit } from './science.ts'
+/** The newer models' conversions by token id. */
+export const UNITS: Record<string, Unit> = Object.fromEntries(UNIT_LIST.map((u) => [u.id, u]))
 
 export interface Constant {
   /** Glyphs on the LCD. */

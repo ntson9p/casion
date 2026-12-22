@@ -1,5 +1,6 @@
 /** The screen as text, for tests, screen readers and AI agents. */
 import { cloneRow, rowAt, rowText, type Cursor } from './editor.ts'
+import { placed } from './glyphs.ts'
 import type { Display } from './machine.ts'
 import type { Row } from './tokens.ts'
 import type { View } from './format.ts'
@@ -14,6 +15,7 @@ export interface ScreenText {
   error?: string
 }
 
+const RAISED: Record<string, string> = { '-': '⁻', '1': '¹', '2': '²', '3': '³', '4': '⁴', r: 'ʳ', g: 'ᵍ', x: 'ˣ' }
 /** Private-use glyph codes back to ordinary characters. */
 export function plainGlyphs(s: string): string {
   let out = ''
@@ -23,9 +25,10 @@ export function plainGlyphs(s: string): string {
     else if (c === 0xe002) out += 'ȳ'
     else if (c === 0xe003) out += 'x̂'
     else if (c === 0xe004) out += 'ŷ'
-    else if (c >= 0xe100 && c < 0xe300) out += String.fromCharCode(c - 0xe100)
-    else if (c >= 0xe300 && c < 0xe700) out += { '-': '⁻', '1': '¹', '2': '²', '3': '³', '4': '⁴', r: 'ʳ', g: 'ᵍ', x: 'ˣ' }[String.fromCharCode(c - 0xe300)] ?? String.fromCharCode(c - 0xe300)
-    else out += ch
+    else {
+      const p = placed(ch)
+      out += p?.at === 'high' ? (RAISED[p.ch] ?? p.ch) : (p?.ch ?? ch)
+    }
   }
   return out
 }

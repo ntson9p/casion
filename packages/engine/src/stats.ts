@@ -1,6 +1,6 @@
 /** Statistics, regressions and probability distributions. */
 import { Decimal } from 'decimal.js'
-import { D15, decimalOnly, real, type Real } from './real.ts'
+import { base, decimalOnly, real, type Real } from './real.ts'
 import { argError, mathError } from './errors.ts'
 
 export type StatType = '1-VAR' | 'A+BX' | '_+CX²' | 'ln X' | 'e^X' | 'A•B^X' | 'A•X^B' | '1/X'
@@ -14,9 +14,9 @@ export interface StatRow {
   f: Decimal
 }
 
-const W = Decimal.clone({ precision: 28 })
+const W = Decimal.clone({ precision: 34 })
 const w = (v: Decimal.Value) => new W(v)
-const out = (v: Decimal): Real => real(new D15(v).toSignificantDigits(15))
+const out = (v: Decimal): Real => real(new (base())(v).toSignificantDigits(base().precision))
 
 export class Stats {
   type: StatType
@@ -47,10 +47,11 @@ export class Stats {
 
   value(id: string): Real {
     const n = () => this.needN()
-    const spread = (sx: Decimal, sxx: Decimal, sample: boolean) => {
+    const spread = (sx: Decimal, sxx: Decimal, sample: boolean, squared = false) => {
       const d = sample ? this.needN(2).minus(1) : n()
       if (d.lte(0)) throw mathError()
-      return out(Decimal.max(0, sxx.minus(sx.times(sx).div(n()))).div(d).sqrt())
+      const v = Decimal.max(0, sxx.minus(sx.times(sx).div(n()))).div(d)
+      return out(squared ? v : v.sqrt())
     }
     const S: Record<string, () => Real> = {
       n: () => out(this.n),
@@ -59,12 +60,46 @@ export class Stats {
       'x̄': () => out(this.sum(1, 0).div(n())), 'ȳ': () => out(this.sum(0, 1).div(n())),
       'σx': () => spread(this.sum(1, 0), this.sum(2, 0), false), sx: () => spread(this.sum(1, 0), this.sum(2, 0), true),
       'σy': () => spread(this.sum(0, 1), this.sum(0, 2), false), sy: () => spread(this.sum(0, 1), this.sum(0, 2), true),
+      'σ²x': () => spread(this.sum(1, 0), this.sum(2, 0), false, true), 's²x': () => spread(this.sum(1, 0), this.sum(2, 0), true, true),
+      'σ²y': () => spread(this.sum(0, 1), this.sum(0, 2), false, true), 's²y': () => spread(this.sum(0, 1), this.sum(0, 2), true, true),
+      Q1: () => this.quartile(1), Med: () => this.quartile(2), Q3: () => this.quartile(3),
       minX: () => this.ext('x', -1), maxX: () => this.ext('x', 1), minY: () => this.ext('y', -1), maxY: () => this.ext('y', 1),
-      regA: () => out(this.reg().A), regB: () => out(this.reg().B), regC: () => out(this.reg().C ?? w(NaN)), regr: () => out(this.reg().r ?? w(NaN)),
+      regA: () => out(this.reg().A), regB: () => out(this.reg().B), regC: () => out(this.reg().C ?? w(NaN)), regr: () => out(this.reg().r ?? w(NaN)), regr2: () => out(this.r2()),
     }
     const f = S[id]
     if (!f) throw mathError()
     return f()
+  }
+  /** Quartiles: the medians of the values below and above the median. */
+  private quartile(q: 1 | 2 | 3): Real {
+    const rows = this.rows.filter((r) => r.f.gt(0)).sort((a, b) => a.x.cmp(b.x))
+    const n = this.needN()
+    if (rows.some((r) => !r.f.isInteger())) throw mathError()
+    const at = (i: Decimal) => {
+      let s = w(0)
+      for (const r of rows) if ((s = s.plus(r.f)).gte(i)) return w(r.x)
+      return w(rows.at(-1)!.x)
+    }
+    const middle = (from: Decimal, k: Decimal) => {
+      const h = k.div(2).floor()
+      return k.mod(2).isZero() ? at(from.plus(h)).plus(at(from.plus(h).plus(1))).div(2) : at(from.plus(h).plus(1))
+    }
+    if (q === 2 || n.eq(1)) return out(middle(w(0), n))
+    const half = n.div(2).floor()
+    return out(q === 1 ? middle(w(0), half) : middle(n.minus(half), half))
+  }
+  private r2(): Decimal {
+    const r = this.reg().r
+    if (r) return r.times(r)
+    // Share of the spread in y that the curve explains.
+    const n = this.needN()
+    const m = this.sum(0, 1).div(n)
+    let [left, all] = [w(0), w(0)]
+    for (const row of this.rows) {
+      left = left.plus(w(row.y).minus(this.yHat(row.x).d).pow(2).times(row.f))
+      all = all.plus(w(row.y).minus(m).pow(2).times(row.f))
+    }
+    return w(1).minus(left.div(all))
   }
   private ext(k: 'x' | 'y', s: number): Real {
     const v = this.rows.filter((r) => r.f.gt(0)).map((r) => r[k])
@@ -200,7 +235,7 @@ function upper(z: number): number {
 }
 const num = (v: number): Real => {
   if (!Number.isFinite(v)) throw mathError()
-  return decimalOnly(new D15(v.toPrecision(15)))
+  return decimalOnly(new (base())(v.toPrecision(15)))
 }
 export const normP = (t: number): Real => num(1 - upper(t))
 export const normR = (t: number): Real => num(upper(t))

@@ -108,7 +108,7 @@ export function cubic(a: Real, b: Real, c: Real, d: Real): Root[] {
     const wide = k.map((v) => R.lift(v, R.D34).d)
     // Repeated roots converge slowly, so looser guesses are tried too; every guess is checked exactly.
     for (const [g, tol] of numericRoots(wide).flatMap((g) => [1e-13, 1e-9, 1e-6].map((t) => [g, t] as const))) {
-      const q = R.toRational(new R.D15(g).toSignificantDigits(15), 12, tol)
+      const q = R.toRational(new (R.base())(g).toSignificantDigits(15), 12, tol)
       const cand = q && R.exact(X.fromRat(q)!)
       if (cand && R.isZero(k.reduce((s, v) => R.add(R.mul(s, cand), v), R.int(0)))) {
         r = cand
@@ -127,7 +127,7 @@ export function cubic(a: Real, b: Real, c: Real, d: Real): Root[] {
     const b1 = wide[0].times(x).plus(wide[1])
     const c1 = b1.times(x).plus(wide[2])
     const w = (v: Decimal) => R.real(new R.D34(v), 0, R.D34)
-    const small = (v: Real) => ({ ...R.real(new R.D15(v.d).toSignificantDigits(15), R.DEC), ...(v.x ? { x: v.x } : {}) })
+    const small = (v: Real) => ({ ...R.real(new (R.base())(v.d).toSignificantDigits(R.base().precision), R.DEC), ...(v.x ? { x: v.x } : {}) })
     const q = quadratic(w(wide[0]), w(b1), w(c1)).roots
     roots = [small(w(x)), ...q.map((v) => (v.k === 'c' ? V.cx(small(v.re), small(v.im)) : small(v)))]
   }

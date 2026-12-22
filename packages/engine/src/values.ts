@@ -88,3 +88,8 @@ export function cross(a: Vct, b: Vct): Vct {
   return vct([m(1, 2), m(2, 0), m(0, 1)])
 }
 export const vAbs = (a: Vct): Real => R.sqrt(dot(a, a))
+export function vUnit(a: Vct): Vct {
+  const n = vAbs(a)
+  if (R.isZero(n)) throw mathError()
+  return vMap(a, (x) => R.div(x, n))
+}

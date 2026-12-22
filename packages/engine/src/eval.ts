@@ -8,11 +8,12 @@ import * as X from './exact.ts'
 import type { Ast } from './parser.ts'
 import { CalcError, argError, dimError, mathError } from './errors.ts'
 import { roundTo, type Digits } from './display.ts'
-import { CONSTANTS, CONVERSIONS } from './constants.ts'
+import { CONSTANTS, CONVERSIONS, ENG_POWER, UNITS } from './constants.ts'
 import { normP, normQ, normR, type Stats } from './stats.ts'
-import type { VarName } from './tokens.ts'
+import { WIZ_STATS, type VarName } from './tokens.ts'
+import { ELEMENTS } from './science.ts'
 
-export type Mode = 'COMP' | 'CMPLX' | 'STAT' | 'BASE-N' | 'EQN' | 'MATRIX' | 'TABLE' | 'VECTOR' | 'INEQ' | 'RATIO' | 'DIST'
+export type Mode = 'COMP' | 'CMPLX' | 'STAT' | 'BASE-N' | 'EQN' | 'MATRIX' | 'TABLE' | 'VECTOR' | 'INEQ' | 'RATIO' | 'DIST' | 'VERIFY' | 'SHEET' | 'BOX'
 export type Base = 'DEC' | 'HEX' | 'BIN' | 'OCT'
 
 export interface Ctx {
@@ -20,7 +21,7 @@ export interface Ctx {
   angle: Angle
   digits: Digits
   base: Base
-  vars: Record<VarName, Value>
+  vars: Partial<Record<VarName, Value>>
   ans: Value
   preAns: Value
   mats: Record<string, V.Mat | undefined>
@@ -28,9 +29,28 @@ export interface Ctx {
   stats?: Stats
   random: () => number
   C: DClass
+  /** The newer models: 32-bit binary, lower-case variables, and fewer limits on where functions may be used. */
+  wiz?: WizCtx
   /** Remaining function evaluations before the calculator gives up. */
   budget: { left: number }
 }
+
+export interface WizCtx {
+  /** Scientific constants by token id. */
+  consts: Record<string, string>
+  /** f(x) and g(x), where the calculator has them. */
+  fns?: { f?: Ast; g?: Ast }
+  /** How deep f and g are calling one another. */
+  depth?: number
+  /** The value of a spreadsheet cell. */
+  cell?: (ref: string) => Real
+  /** Values of the cells of a range such as A1:A5. */
+  range?: (from: string, to: string) => Real[]
+}
+/** The variable that functions are functions of. */
+const xName = (c: Ctx): VarName => (c.wiz ? 'x' : 'X')
+/** Function names on the newer models that mean the same as an older one. */
+const SAME: Record<string, string> = { 'Arg(': 'arg(', 'Det(': 'det(' }
 
 /** Two results on one screen. `b` is undefined for ordinary values. */
 export interface Pair {
@@ -44,7 +64,7 @@ const syntax = () => new CalcError('Syntax ERROR')
 
 export function evalTop(a: Ast, c: Ctx): Value | Pair {
   return guard(a, () => {
-    if (a.n === 'bin' && a.op === '÷R' && c.mode === 'COMP') {
+    if (a.n === 'bin' && a.op === '÷R' && (c.mode === 'COMP' || c.wiz)) {
       const [x, y] = [real(evaluate(a.a, c)), real(evaluate(a.b, c))]
       const q = quotient(x, y)
       if (q) return { k: 'p', kind: '÷R', a: q, b: R.sub(x, R.mul(q, y)) }
@@ -83,12 +103,12 @@ function quotient(x: Real, y: Real): Real | undefined {
 }
 
 function coords(a: Ast & { n: 'fn' }, c: Ctx): Pair {
-  if (c.mode !== 'COMP') throw syntax()
+  if (c.mode !== 'COMP' && !(c.wiz && ['STAT', 'MATRIX', 'VECTOR'].includes(c.mode))) throw syntax()
   const [p, q] = a.args.map((x) => real(evaluate(x, c)))
   const [u, v] = a.id === 'Pol(' ? [R.sqrt(R.add(R.mul(p, p), R.mul(q, q))), R.atan2(q, p, c.angle)] : [R.mul(p, R.cos(q, c.angle)), R.mul(p, R.sin(q, c.angle))]
   if (a.id === 'Rec(' && p.d.isNeg()) throw mathError()
-  c.vars.X = u
-  c.vars.Y = v
+  c.vars[xName(c)] = u
+  c.vars[c.wiz ? 'y' : 'Y'] = v
   return { k: 'p', kind: a.id === 'Pol(' ? 'Pol' : 'Rec', a: u, b: v }
 }
 
@@ -99,9 +119,9 @@ export function evaluate(a: Ast, c: Ctx): Value {
 function step(a: Ast, c: Ctx): Value {
   switch (a.n) {
     case 'num':
-      return c.C === R.D15 ? (a.v ??= R.literal(a.s, c.C)) : (a.w ??= R.literal(a.s, c.C))
+      return a.v && R.clsOf(a.v) === c.C ? a.v : (a.v = R.literal(a.s, c.C))
     case 'rec':
-      return c.C === R.D15 ? (a.v ??= R.recurring(a.whole, a.fixed, a.period, c.C)) : R.recurring(a.whole, a.fixed, a.period, c.C)
+      return a.v && R.clsOf(a.v) === c.C ? a.v : (a.v = R.recurring(a.whole, a.fixed, a.period, c.C))
     case 'base':
       throw syntax()
     case 'atom':
@@ -127,12 +147,16 @@ const negate = (v: Value): Value => (v.k === 'm' ? V.mMap(v, R.neg) : v.k === 'v
 const STAT_IDS = new Set(['n', 'x̄', 'ȳ', 'σx', 'sx', 'σy', 'sy', 'minX', 'maxX', 'minY', 'maxY', 'regA', 'regB', 'regC', 'regr'])
 
 function lifted(v: Value, C: DClass): Value {
-  return C === R.D15 || v.k !== 'r' ? v : R.lift(v, C)
+  return v.k !== 'r' ? v : R.lift(v, C)
 }
 
 function atom(id: string, c: Ctx): Value {
   const { C } = c
-  if (/^v[A-Z]$/.test(id)) return lifted(c.vars[id[1] as VarName], C)
+  if (/^v[A-Za-z]$/.test(id)) {
+    const v = c.vars[id[1] as VarName]
+    if (!v) throw syntax()
+    return lifted(v, C)
+  }
   if (id === 'Ans') return lifted(c.ans, C)
   if (id === 'PreAns') return lifted(c.preAns, C)
   if (id === 'π') return R.exact(X.PI_EXACT, 0, C)
@@ -142,6 +166,11 @@ function atom(id: string, c: Ctx): Value {
     return { k: 'c', re: R.int(0), im: R.int(1) }
   }
   if (id === 'Ran#') return R.literal(`0.${String(Math.floor(c.random() * 1000)).padStart(3, '0')}`, C)
+  if (id.startsWith('K_')) {
+    const v = c.wiz?.consts[id]
+    if (!v) throw syntax()
+    return R.literal(v, C)
+  }
   if (id.startsWith('const')) return R.real(CONSTANTS[Number(id.slice(5)) - 1].v, 0, C)
   if (id.startsWith('Mat')) {
     const m = c.mats[id]
@@ -154,6 +183,14 @@ function atom(id: string, c: Ctx): Value {
     if (c.mode !== 'VECTOR') throw syntax()
     if (!v) throw dimError()
     return v
+  }
+  if (id.startsWith('@')) {
+    if (!c.wiz?.cell) throw syntax()
+    return lifted(c.wiz.cell(id.slice(1)), C)
+  }
+  if (id.startsWith('s:')) {
+    if (!c.stats) throw syntax()
+    return c.stats.value(WIZ_STATS[id.slice(2)])
   }
   if (id.startsWith('Σ') || STAT_IDS.has(id)) {
     if (!c.stats) throw syntax()
@@ -186,8 +223,11 @@ function postfix(id: string, v: Value, c: Ctx): Value {
     case 'x̂2': return stat(c).xHat(r.d, 2)
     case 'ŷ': return stat(c).yHat(r.d)
   }
-  if (id.startsWith('conv')) {
-    const k = CONVERSIONS[Number(id.slice(4)) - 1]
+  if (id.startsWith('eng:')) return R.mul(r, R.literal(`1E${ENG_POWER[id.slice(4)]}`, C))
+  const old = id.startsWith('conv')
+  if (old || id.startsWith('U_')) {
+    const k = old ? CONVERSIONS[Number(id.slice(4)) - 1] : UNITS[id]
+    const plain = (v: Real) => (old ? decimal(v) : v)
     if (k.k === 'temp') {
       const [t, r95, r59] = [R.int(32, C), R.frac(R.int(9, C), R.int(5, C)), R.frac(R.int(5, C), R.int(9, C))]
       return plain(k.from === '°F' ? R.mul(R.sub(r, t), r59) : R.add(R.mul(r, r95), t))
@@ -196,8 +236,8 @@ function postfix(id: string, v: Value, c: Ctx): Value {
   }
   throw syntax()
 }
-/** Unit conversions give plain decimals. */
-const plain = (v: Real): Real => ({ ...v, f: R.LIT })
+/** Unit conversions on the older model give plain decimals. */
+const decimal = (v: Real): Real => ({ ...v, f: R.LIT })
 
 const stat = (c: Ctx): Stats => {
   if (!c.stats) throw syntax()
@@ -246,9 +286,13 @@ function binary(op: string, a: Value, b: Value, c: Ctx): Value {
     case '/': return V.cDiv(a, b)
     case 'frac': return a.k === 'r' && b.k === 'r' ? R.frac(a, b) : V.cDiv(a, b)
   }
-  if (op === 'pow' && a.k === 'c' && b.k === 'r' && R.isInt(b) && b.d.abs().lte(400)) {
+  if (op === 'pow' && a.k === 'c' && b.k === 'r' && R.isInt(b) && b.d.abs().lt(c.wiz ? 1e10 : 401)) {
     let v: Real | V.Cx = R.int(1)
-    for (let i = b.d.abs().toNumber(); i > 0; i--) v = V.cMul(v, a)
+    let sq: Real | V.Cx = a
+    for (let i = b.d.abs().toNumber(); i > 0; i = Math.floor(i / 2)) {
+      if (i % 2) v = V.cMul(v, sq)
+      if (i > 1) sq = V.cMul(sq, sq)
+    }
     return b.d.isNeg() ? V.cDiv(R.int(1), v) : v
   }
   const [x, y] = [real(a), real(b)]
@@ -266,11 +310,22 @@ function binary(op: string, a: Value, b: Value, c: Ctx): Value {
 }
 
 function call(a: Ast & { n: 'fn' }, c: Ctx): Value {
-  const { id, args } = a
+  const id = SAME[a.id] ?? a.id
+  const { args } = a
   if (id === '∫(' || id === 'd/dx(' || id === 'Σ(' || id === 'Π(') return calculus(id, args, c)
   if (id === 'Pol(' || id === 'Rec(') return coords(a, c).a
+  if (id.startsWith('S:')) {
+    const [from, to] = args.map((x) => (x.n === 'atom' ? x.id.slice(1) : ''))
+    const v = c.wiz?.range?.(from, to)
+    if (!v?.length) throw mathError()
+    if (id === 'S:Min(') return v.reduce((x, y) => (R.cmp(y, x) < 0 ? y : x))
+    if (id === 'S:Max(') return v.reduce((x, y) => (R.cmp(y, x) > 0 ? y : x))
+    const sum = v.reduce(R.add)
+    return id === 'S:Sum(' ? sum : R.div(sum, R.int(v.length))
+  }
   const v = args.map((x) => evaluate(x, c))
   const [p] = v
+  if (id === 'f(' || id === 'g(') return defined(id[0] as 'f', real(p), c)
   if (id === 'Abs(') return p.k === 'm' ? V.mMap(p, R.abs) : p.k === 'v' ? V.vAbs(p) : V.cAbs(p)
   if (id === 'det(' || id === 'Trn(') {
     if (p.k !== 'm') throw mathError()
@@ -280,8 +335,32 @@ function call(a: Ast & { n: 'fn' }, c: Ctx): Value {
     if (c.mode !== 'CMPLX') throw syntax()
     return id === 'arg(' ? V.cArg(scalar(p), c.angle) : V.conj(scalar(p))
   }
+  if (c.wiz) {
+    if (id === 'AtWt') {
+      const e = ELEMENTS[R.isInt(real(p)) ? real(p).d.toNumber() - 1 : -1]
+      if (!e) throw argError()
+      return R.literal(e.weight.replace(/[[\]]/g, ''), c.C)
+    }
+    if (id === 'ReP(' || id === 'ImP(') {
+      if (c.mode !== 'CMPLX') throw syntax()
+      return id === 'ReP(' ? V.re(scalar(p)) : V.im(scalar(p))
+    }
+    if (id === 'UnitV(' || id === 'Angle(') {
+      if (p.k !== 'v') throw mathError()
+      if (id === 'UnitV(') return V.vUnit(p)
+      const q = v[1]
+      if (q.k !== 'v') throw mathError()
+      return R.acos(R.div(V.dot(p, q), R.mul(V.vAbs(p), V.vAbs(q))), c.angle)
+    }
+  }
   const [x, y, z] = v.map(real)
   switch (id) {
+    case 'Identity(': {
+      if (c.mode !== 'MATRIX') throw syntax()
+      if (!R.isInt(x) || x.d.lt(1) || x.d.gt(4)) throw argError()
+      const n = x.d.toNumber()
+      return V.mat(Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => R.int(i === j ? 1 : 0))))
+    }
     case 'sin(': return R.sin(x, c.angle)
     case 'cos(': return R.cos(x, c.angle)
     case 'tan(': return R.tan(x, c.angle)
@@ -312,15 +391,27 @@ function call(a: Ast & { n: 'fn' }, c: Ctx): Value {
     }
     case 'P(': case 'Q(': case 'R(':
       stat(c)
-      return { P: normP, Q: normQ, R: normR }[id[0] as 'P'](x.d.toNumber())
+      {
+        const p = { P: normP, Q: normQ, R: normR }[id[0] as 'P'](x.d.toNumber())
+        return c.wiz ? R.decimalOnly(p.d.toDecimalPlaces(5)) : p
+      }
   }
   throw syntax()
+}
+
+/** f(x) or g(x) as registered on the fx-880BTG. */
+function defined(name: 'f' | 'g', x: Real, c: Ctx): Value {
+  const w = c.wiz!
+  const f = w.fns?.[name]
+  if (!f) throw new CalcError('Not Defined')
+  if ((w.depth ?? 0) > 8) throw new CalcError('Circular ERROR')
+  return evaluate(f, { ...c, vars: { ...c.vars, x }, wiz: { ...w, depth: (w.depth ?? 0) + 1 } })
 }
 
 // ---------------------------------------------------------------- calculus
 
 /** f as a function of X. */
-export function fnOf(f: Ast, c: Ctx, name: VarName = 'X'): (x: Real) => Real {
+export function fnOf(f: Ast, c: Ctx, name: VarName = xName(c)): (x: Real) => Real {
   const vars = { ...c.vars }
   const k: Ctx = { ...c, vars }
   return (x) => {
@@ -331,7 +422,7 @@ export function fnOf(f: Ast, c: Ctx, name: VarName = 'X'): (x: Real) => Real {
 }
 
 function calculus(id: string, args: Ast[], c: Ctx): Value {
-  if (c.mode === 'TABLE' || c.mode === 'BASE-N' || (c.mode !== 'COMP' && (id === '∫(' || id === 'd/dx('))) throw syntax()
+  if (c.mode === 'BASE-N' || (!c.wiz && (c.mode === 'TABLE' || (c.mode !== 'COMP' && (id === '∫(' || id === 'd/dx('))))) throw syntax()
   if (id === 'Σ(' || id === 'Π(') {
     const [a, b] = args.slice(1).map((x) => real(evaluate(x, c)))
     if (!R.isInt(a) || !R.isInt(b) || a.d.gt(b.d) || a.d.abs().gte(1e10) || b.d.abs().gte(1e10)) throw mathError()
@@ -349,7 +440,7 @@ function calculus(id: string, args: Ast[], c: Ctx): Value {
   return integral(args[0], a, b, t ? t.d.toNumber() : 1e-5, c)
 }
 
-export function derivative(f: Ast, at: Real, c: Ctx, name: VarName = 'X'): Real {
+export function derivative(f: Ast, at: Real, c: Ctx, name: VarName = xName(c)): Real {
   const C = R.D34
   const g = fnOf(f, { ...c, C }, name)
   const x = R.lift(at, C).d
@@ -360,13 +451,16 @@ export function derivative(f: Ast, at: Real, c: Ctx, name: VarName = 'X'): Real 
   const d = p1.minus(m1).times(8).minus(p2.minus(m2)).div(h.times(12))
   const size = Decimal.max(p1.abs(), m1.abs(), p2.abs(), m2.abs())
   if (d.abs().lte(size.times('1e-24'))) return R.int(0)
-  return snap(new R.D15(d).toSignificantDigits(15), 1e-14)
+  return snap(short(d), 1e-14)
 }
+
+/** Round to the digits this calculator keeps. */
+const short = (d: Decimal): Decimal => new (R.base())(d).toSignificantDigits(R.base().precision)
 
 /** Attach an exact form to a numerically computed value when one fits. */
 function snap(d: Decimal, tol: number): Real {
   const x = R.recognise(d, tol)
-  return x ? { ...R.exact(x), f: R.LIT } : R.real(new R.D15(d), R.LIT)
+  return x ? { ...R.exact(x), f: R.LIT } : R.real(new (R.base())(d), R.LIT)
 }
 
 const XK = [0.991455371120812639206854697526329, 0.949107912342758524526189684047851, 0.864864423359769072789712788640926, 0.741531185599394439863864773280788, 0.58608723546769113029414483825873, 0.405845151377397166906606412076961, 0.207784955007898467600689403773245, 0]
@@ -381,7 +475,7 @@ function integral(fa: Ast, a: Real, b: Real, tol: number, c: Ctx): Real {
   const rule = (p: Decimal, q: Decimal) => {
     const m = p.plus(q).div(2)
     const h = q.minus(p).div(2)
-    const at = (t: number) => f(R.real(new R.D15(m.plus(h.times(t))))).d
+    const at = (t: number) => f(R.real(new (R.base())(m.plus(h.times(t))))).d
     let k: Decimal = new R.D34(0)
     let g: Decimal = new R.D34(0)
     let s = 0
@@ -406,7 +500,7 @@ function integral(fa: Ast, a: Real, b: Real, tol: number, c: Ctx): Real {
     if (err <= 1e-11 * size || err === 0 || (used > 2500 && err <= tol)) {
       const v = parts.reduce((s, x) => s.plus(x.v), new R.D34(0) as Decimal)
       if (v.abs().lte(size * 1e-14)) return R.int(0)
-      return snap(new R.D15(v).toSignificantDigits(15), 3e-13)
+      return snap(short(v), 3e-13)
     }
     if (used > 12000) throw new CalcError('Time Out')
     parts.sort((x, y) => x.err - y.err)
@@ -475,8 +569,8 @@ export function solve(lhs: Ast, rhs: Ast | undefined, name: VarName, start: Real
     x = nx
     y = ny
   }
-  let root: Decimal = new R.D15(x).toSignificantDigits(15)
-  if (root.abs().lt('1e-20')) root = new R.D15(0)
+  let root: Decimal = short(x)
+  if (root.abs().lt('1e-20')) root = new (R.base())(0)
   // Prefer a nearby round number when it satisfies the equation at least as well.
   const neat = root.toSignificantDigits(11)
   if (done && !neat.eq(root)) {
@@ -492,65 +586,66 @@ export function solve(lhs: Ast, rhs: Ast | undefined, name: VarName, start: Real
 
 const RADIX: Record<string, number> = { d: 10, h: 16, b: 2, o: 8, DEC: 10, HEX: 16, BIN: 2, OCT: 8 }
 
-/** Bring a whole number into the range of the current base: 16 bits for binary, 32 for the others. */
-function fit(n: bigint, base: Base): bigint {
-  const lim = base === 'BIN' ? 1n << 15n : 1n << 31n
+/** Bring a whole number into the range of the current base: 32 bits, but 16 for binary on the older model. */
+function fit(n: bigint, base: Base, wide = false): bigint {
+  const lim = base === 'BIN' && !wide ? 1n << 15n : 1n << 31n
   if (n >= lim || n < -lim) throw mathError()
   return n
 }
-const wrap = (n: bigint, base: Base) => BigInt.asIntN(base === 'BIN' ? 16 : 32, n)
+const wrap = (n: bigint, base: Base, wide = false) => BigInt.asIntN(base === 'BIN' && !wide ? 16 : 32, n)
 
 export function evalBase(a: Ast, c: Ctx): bigint {
   return guard(a, () => stepBase(a, c))
 }
 function stepBase(a: Ast, c: Ctx): bigint {
   const b = c.base
+  const w = !!c.wiz
   switch (a.n) {
     case 'base': {
       const radix = RADIX[a.base ?? b]
       const ok = { 2: /^[01]+$/, 8: /^[0-7]+$/, 10: /^\d+$/, 16: /^[\dA-F]+$/ }[radix]!
       if (!ok.test(a.s)) throw syntax()
       const n = BigInt({ 2: '0b', 8: '0o', 10: '', 16: '0x' }[radix] + a.s)
-      if (radix === 10) return fit(n, b)
+      if (radix === 10) return fit(n, b, w)
       // Bit patterns above the sign bit are negative numbers.
-      if (n >> (radix === 2 ? 16n : 32n)) throw mathError()
-      return fit(BigInt.asIntN(radix === 2 ? 16 : 32, n), b)
+      if (n >> (radix === 2 && !w ? 16n : 32n)) throw mathError()
+      return fit(BigInt.asIntN(radix === 2 && !w ? 16 : 32, n), b, w)
     }
     case 'atom': {
-      const v = a.id === 'Ans' ? c.ans : /^v[A-Z]$/.test(a.id) ? c.vars[a.id[1] as VarName] : undefined
+      const v = a.id === 'Ans' ? c.ans : /^v[A-Za-z]$/.test(a.id) ? c.vars[a.id[1] as VarName] : undefined
       if (!v) throw syntax()
-      return fit(BigInt(real(v).d.trunc().toFixed(0)), b)
+      return fit(BigInt(real(v).d.trunc().toFixed(0)), b, w)
     }
     case 'neg':
-      return fit(-evalBase(a.a, c), b)
+      return fit(-evalBase(a.a, c), b, w)
     case 'fn': {
       const x = evalBase(a.args[0], c)
-      if (a.id === 'Not(') return wrap(~x, b)
-      if (a.id === 'Neg(') return fit(-x, b)
+      if (a.id === 'Not(') return wrap(~x, b, w)
+      if (a.id === 'Neg(') return fit(-x, b, w)
       throw syntax()
     }
     case 'bin': {
       const [x, y] = [evalBase(a.a, c), evalBase(a.b, c)]
       switch (a.op) {
-        case '+': return fit(x + y, b)
-        case '-': return fit(x - y, b)
-        case '*': case 'imp': return fit(x * y, b)
+        case '+': return fit(x + y, b, w)
+        case '-': return fit(x - y, b, w)
+        case '*': case 'imp': return fit(x * y, b, w)
         case '/':
           if (y === 0n) throw mathError()
-          return fit(x / y, b)
+          return fit(x / y, b, w)
         case 'and': return x & y
         case 'or': return x | y
         case 'xor': return x ^ y
-        case 'xnor': return wrap(~(x ^ y), b)
+        case 'xnor': return wrap(~(x ^ y), b, w)
       }
     }
   }
   throw syntax()
 }
 /** Zero-padded digits as shown on the screen. */
-export function baseText(n: bigint, base: Base): string {
+export function baseText(n: bigint, base: Base, wide = false): string {
   if (base === 'DEC') return n.toString()
-  const bits = base === 'BIN' ? 16 : 32
-  const w = { HEX: 8, BIN: 16, OCT: 11 }[base]
-  return BigInt.asUintN(bits, fit(n, base)).toString(RADIX[base]).toUpperCase().padStart(w, '0')
+  const bits = base === 'BIN' && !wide ? 16 : 32
+  const w = { HEX: 8, BIN: bits, OCT: 11 }[base]
+  return BigInt.asUintN(bits, fit(n, base, wide)).toString(RADIX[base]).toUpperCase().padStart(w, '0')
 }

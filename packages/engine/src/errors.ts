@@ -9,6 +9,12 @@ export type ErrorKind =
   | "Can't Solve"
   | 'Insufficient MEM'
   | 'Time Out'
+  | 'Cannot Solve'
+  | 'Range ERROR'
+  | 'Circular ERROR'
+  | 'Memory ERROR'
+  | 'No Operator'
+  | 'Not Defined'
 
 export class CalcError extends Error {
   readonly kind: ErrorKind

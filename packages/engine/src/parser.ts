@@ -5,7 +5,7 @@ import { TOK, type Node, type Row, type VarName } from './tokens.ts'
 import type { Real } from './real.ts'
 
 export type Ast = { end: ErrorPos } & (
-  | { n: 'num'; s: string; v?: Real; w?: Real }
+  | { n: 'num'; s: string; v?: Real }
   | { n: 'rec'; whole: string; fixed: string; period: string; v?: Real }
   | { n: 'base'; s: string; base?: string }
   | { n: 'atom'; id: string }
@@ -23,17 +23,23 @@ export interface Stmt {
   /** "…,Y" after an equation names the variable to solve for. */
   solveFor?: VarName
   cfmt?: 'a+bi' | 'r∠θ'
+  /** Relations and right-hand sides in Verify. */
+  chain?: { rel: string; ast: Ast }[]
   /** The statement as displayed, with the brackets the calculator adds. */
   shown: Row
 }
 
 export interface ParseOptions {
   baseN?: boolean
+  /** Verify: = ≠ > < ≥ ≤ between expressions. */
+  verify?: boolean
+  /** Spreadsheet: letters followed by a number are cells. */
+  sheet?: boolean
 }
 
 const ARITY: Record<string, [number, number]> = {
   'log(': [1, 2], '∫(': [3, 4], 'd/dx(': [2, 3], 'Σ(': [3, 3], 'Π(': [3, 3],
-  'Pol(': [2, 2], 'Rec(': [2, 2], 'GCD(': [2, 2], 'LCM(': [2, 2], 'RanInt#(': [2, 2],
+  'Pol(': [2, 2], 'Rec(': [2, 2], 'GCD(': [2, 2], 'LCM(': [2, 2], 'RanInt#(': [2, 2], 'Angle(': [2, 2],
 }
 const CALCULUS = new Set(['∫(', 'd/dx(', 'Σ(', 'Π('])
 /** Not allowed inside the function being integrated, differentiated or summed. */
@@ -119,7 +125,7 @@ class Parser {
     for (;;) {
       const n = this.cur
       const c = this.cls()
-      if (!(c === 'tpl' || c === 'fn' || c === '(' || c === 'atom') || (isTpl(n) && (n.t === 'pow' || n.t === 'rec'))) return a
+      if (!(c === 'tpl' || c === 'fn' || c === '(' || c === 'atom' || c === 'pre' || n === '$') || (isTpl(n) && (n.t === 'pow' || n.t === 'rec'))) return a
       const from = this.i
       const b = this.converted()
       if (isTpl(n) && (n.t === 'frac' || n.t === 'mixed')) this.inserts.push({ path: this.path, from, to: this.i })
@@ -203,7 +209,7 @@ class Parser {
   /** A closing bracket may be left out at the end of a statement. */
   private close() {
     if (this.cur === ')') this.i++
-    else if (!['', ':', '=', 'cfmt'].includes(this.cls())) this.fail()
+    else if (!['', ':', '=', 'cfmt', 'rel'].includes(this.cls())) this.fail()
   }
 
   private digits(): string {
@@ -247,6 +253,20 @@ class Parser {
     if (n === undefined) this.fail()
     if (isTpl(n)) return this.template(n.t, n.s.length)
     const c = TOK[n].c
+    if (this.opt.sheet && (n === '$' || (c === 'atom' && /^v[A-E]$/.test(n)))) return { n: 'atom', id: `@${this.cell()}`, end: this.pos() }
+    if (c === 'pre') {
+      this.i++
+      return { n: 'fn', id: n, args: [this.primary()], end: this.pos() }
+    }
+    if (n.startsWith('S:')) {
+      this.i++
+      if (!this.opt.sheet) this.fail(at)
+      const from = this.cell()
+      if (!this.take('..')) this.fail()
+      const to = this.cell()
+      this.close()
+      return { n: 'fn', id: n, args: [{ n: 'atom', id: `@${from}`, end: this.pos() }, { n: 'atom', id: `@${to}`, end: this.pos() }], end: this.pos() }
+    }
     if (c === 'dig') return this.number()
     if (c === 'atom') {
       this.i++
@@ -272,6 +292,17 @@ class Parser {
     const [lo, hi] = ARITY[n] ?? [1, 1]
     if (args.length < lo || args.length > hi) this.fail()
     return { n: 'fn', id: n, args, end: this.pos() }
+  }
+  /** A cell name such as A1 or $B$12. */
+  private cell(): string {
+    this.take('$')
+    const v = this.cur
+    if (typeof v !== 'string' || !/^v[A-E]$/.test(v)) this.fail()
+    this.i++
+    this.take('$')
+    const d = this.digits()
+    if (!/^[1-9]\d?$/.test(d) || Number(d) > 45) this.fail()
+    return v[1] + d
   }
   private enter(id: string, at: number) {
     if (this.inside && NOT_INSIDE.has(id)) this.fail(at)
@@ -323,13 +354,23 @@ export function parseLine(root: Row, opt: ParseOptions = {}): Stmt[] {
     const from = p.i
     const ast = p.expr()
     const st: Omit<Stmt, 'shown'> & { from: number; to: number } = { ast, from, to: 0 }
-    if (p.cur === '=') {
+    if (opt.verify) {
+      st.chain = []
+      while (p.cur === '=' || p.cls() === 'rel') {
+        const rel = p.cur as string
+        p.i++
+        st.chain.push({ rel, ast: p.expr() })
+      }
+      // The comparison signs of one chain must point the same way.
+      const signs = st.chain.map((x) => x.rel).join('')
+      if (!st.chain.length || (/[<≤]/.test(signs) && /[>≥]/.test(signs))) p.fail()
+    } else if (p.cur === '=') {
       p.i++
       st.rhs = p.expr()
     }
     if (p.cur === ',') {
       const v = root[p.i + 1]
-      if (typeof v !== 'string' || !/^v[A-Z]$/.test(v)) return p.fail(p.i)
+      if (typeof v !== 'string' || !/^v[A-Za-z]$/.test(v)) return p.fail(p.i)
       st.solveFor = v.slice(1) as VarName
       p.i += 2
     }
@@ -348,9 +389,9 @@ export function parseLine(root: Row, opt: ParseOptions = {}): Stmt[] {
 export function varsIn(s: Stmt): VarName[] {
   const seen: VarName[] = []
   const walk = (a: Ast, bound: boolean) => {
-    if (a.n === 'atom' && /^v[A-Z]$/.test(a.id)) {
+    if (a.n === 'atom' && /^v[A-Za-z]$/.test(a.id)) {
       const v = a.id[1] as VarName
-      if (!(bound && v === 'X') && !seen.includes(v)) seen.push(v)
+      if (!(bound && (v === 'X' || v === 'x')) && !seen.includes(v)) seen.push(v)
     } else if (a.n === 'neg' || a.n === 'post') walk(a.a, bound)
     else if (a.n === 'dms') a.p.forEach((x) => walk(x, bound))
     else if (a.n === 'bin') {
@@ -359,6 +400,7 @@ export function varsIn(s: Stmt): VarName[] {
     } else if (a.n === 'fn') a.args.forEach((x, i) => walk(x, bound || (CALCULUS.has(a.id) && i === 0)))
   }
   walk(s.ast, false)
+  for (const x of s.chain ?? []) walk(x.ast, false)
   if (s.rhs) walk(s.rhs, false)
   return seen
 }

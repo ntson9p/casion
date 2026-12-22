@@ -1,6 +1,8 @@
 /** Everything that can appear in an expression, and the keys that enter it. */
 import { CONSTANTS, CONVERSIONS, sub, sup } from './constants.ts'
+import { ENG_SYMBOLS, SCI_CONSTANTS, UNIT_LIST } from './science.ts'
 
+/** Keys of the fx-570VN PLUS. */
 export const KEY_IDS = [
   'SHIFT', 'ALPHA', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'MODE', 'ON',
   'CALC', 'INT', 'INV', 'LOGAB',
@@ -12,7 +14,10 @@ export const KEY_IDS = [
   '1', '2', '3', '+', '-',
   '0', '.', 'EXP', 'ANS', '=',
 ] as const
-export type KeyId = (typeof KEY_IDS)[number]
+export type OldKey = (typeof KEY_IDS)[number]
+/** Keys that only the newer models have. */
+export const NEW_KEYS = ['MENU', 'OPTN', 'STO', 'X', 'HOME', 'SETTINGS', 'BACK', 'OK', 'PGUP', 'PGDN', 'VAR', 'FUNC', 'CATALOG', 'TOOLS', 'FORMAT', 'EXE'] as const
+export type KeyId = OldKey | (typeof NEW_KEYS)[number]
 
 export type TokClass =
   | 'dig' // digits, decimal point, hex digits
@@ -26,6 +31,9 @@ export type TokClass =
   | '(' | ')' | ',' | ':' | '='
   | 'base' // number-base prefix
   | 'cfmt' // complex result format, last in the input
+  | 'rel' // relation in Verify
+  | 'pre' // stands before a number, without a bracket
+  | 'cell' // spreadsheet marks: $ and the range colon
 
 export interface Tok {
   /** LCD glyphs. */
@@ -40,8 +48,9 @@ export interface Tok {
 }
 
 export const VARS = ['A', 'B', 'C', 'D', 'E', 'F', 'X', 'Y', 'M'] as const
-export type VarName = (typeof VARS)[number]
-export const VAR_KEYS: Record<VarName, KeyId> = { A: 'NEG', B: 'DMS', C: 'HYP', D: 'SIN', E: 'COS', F: 'TAN', X: ')', Y: 'SD', M: 'M+' }
+export type OldVar = (typeof VARS)[number]
+export type VarName = OldVar | 'x' | 'y' | 'z'
+export const VAR_KEYS: Record<OldVar, OldKey> = { A: 'NEG', B: 'DMS', C: 'HYP', D: 'SIN', E: 'COS', F: 'TAN', X: ')', Y: 'SD', M: 'M+' }
 
 export const TOK: Record<string, Tok> = {}
 const def = (id: string, s: string, t: string, c: TokClass, k: string, p?: number) => {
@@ -148,6 +157,31 @@ for (const [i, h] of ['A', 'B', 'C', 'D', 'E', 'F'].entries()) def(`h${h}`, h, h
 const two = (i: number) => String(i + 1).padStart(2, '0').split('').join(' ')
 CONSTANTS.forEach((c, i) => def(`const${i + 1}`, c.s, c.t, 'atom', `SHIFT 7 ${two(i)}`))
 CONVERSIONS.forEach((c, i) => def(`conv${i + 1}`, `${c.from}▸${c.to}`, `${c.from}▸${c.to}`, 'low', `SHIFT 8 ${two(i)}`))
+
+// ---------------------------------------------------------------- the fx-580VN X and fx-880BTG
+// Their keys are found by looking through the menus of the model in question, so `k` stays empty.
+
+for (const [v, s] of [['x', '𝑥'], ['y', '𝑦'], ['z', '𝑧']]) def(`v${v}`, s, v, 'atom', '')
+for (const e of ENG_SYMBOLS) def(`eng:${e}`, e, e, 'post', '')
+for (const [id, t] of [['Arg(', 'Arg('], ['ReP(', 'ReP('], ['ImP(', 'ImP('], ['Det(', 'Det('], ['Identity(', 'Identity('], ['Angle(', 'Angle('], ['UnitV(', 'UnitV('], ['f(', 'f('], ['g(', 'g('], ['Ref(', 'Ref('], ['Rref(', 'Rref(']]) def(id, t, t, 'fn', '')
+for (const n of ['Min(', 'Max(', 'Mean(', 'Sum(']) def(`S:${n}`, n, n, 'fn', '')
+for (const r of '≠><≥≤') def(r, r, r, 'rel', '')
+def('AtWt', 'AtWt ', 'AtWt ', 'pre', '')
+def('$', '$', '$', 'cell', '')
+def('..', ':', ':', 'cell', '')
+def('MatD', 'MatD', 'MatD', 'atom', '')
+def('VctD', 'VctD', 'VctD', 'atom', '')
+for (const k of SCI_CONSTANTS) def(k.id, k.s, k.t, 'atom', '')
+for (const u of UNIT_LIST) def(u.id, `${u.from}▸${u.to}`, `${u.from}▸${u.to}`, 'low', '')
+/** Statistics results as the newer models write them: token, glyphs, and the value it stands for. */
+export const WIZ_STATS: Record<string, string> = {
+  'Σx': 'Σx', 'Σx²': 'Σx²', 'Σy': 'Σy', 'Σy²': 'Σy²', 'Σxy': 'Σxy', 'Σx³': 'Σx³', 'Σx²y': 'Σx²y', 'Σx⁴': 'Σx⁴',
+  'x̄': 'x̄', 'σ²x': 'σ²x', 'σx': 'σx', 's²x': 's²x', sx: 'sx', n: 'n', 'ȳ': 'ȳ', 'σ²y': 'σ²y', 'σy': 'σy', 's²y': 's²y', sy: 'sy',
+  'min(x)': 'minX', 'Q₁': 'Q1', Med: 'Med', 'Q₃': 'Q3', 'max(x)': 'maxX', 'min(y)': 'minY', 'max(y)': 'maxY',
+  a: 'regA', b: 'regB', c: 'regC', d: 'regD', r: 'regr', 'r²': 'regr2',
+}
+const wizGlyph = (t: string) => t.replace('x̄', '\uE001').replace('ȳ', '\uE002').replace('⁴', sup('4')).replace('₁', sub('1')).replace('₃', sub('3'))
+for (const t of Object.keys(WIZ_STATS)) def(`s:${t}`, wizGlyph(t), t, 'atom', '')
 
 /** Token details; an id starting with an apostrophe is literal text used in results. */
 export const tok = (id: string): Tok => TOK[id] ?? { s: id.replace(/^'/, ''), t: id.replace(/^'/, ''), c: 'atom', k: '' }

@@ -8,21 +8,42 @@ const cls = (precision: number) => Decimal.clone({ precision, rounding: Decimal.
 export type DClass = typeof Decimal
 /** The calculator's own arithmetic. */
 export const D15 = cls(15)
+/** The fx-880BTG calculates with 23 digits. */
+export const D23 = cls(23)
 /** For numerical derivatives, where cancellation would eat 15 digits. */
 export const D34 = cls(34)
 const W15 = cls(22)
+const W23 = cls(31)
 const W34 = cls(42)
 /** Working precision for function evaluation, so results are right in every kept digit. */
-const work = (C: DClass): DClass => (C === D15 ? W15 : W34)
+const work = (C: DClass): DClass => (C === D15 ? W15 : C === D23 ? W23 : W34)
+
+/** The arithmetic of the calculator now running; each machine sets it before it does anything. */
+let BASE: DClass = D15
+export const base = (): DClass => BASE
+/** Run f with a calculator's own precision, then put the previous one back. */
+export function withBase<T>(C: DClass, f: () => T): T {
+  const old = BASE
+  BASE = C
+  try {
+    return f()
+  } finally {
+    BASE = old
+  }
+}
+/** Relative error below which a computed decimal counts as equal to a simple fraction. */
+const noise = () => (BASE === D15 ? 2e-15 : 2e-22)
 
 /** The values the calculator uses internally (user's guide, "Pi, natural logarithm base e"). */
 const PI15 = new D15('3.14159265358980')
 const E15 = new D15('2.71828182845904')
+const PI23 = new D23('3.1415926535897932384626')
+const E23 = new D23('2.7182818284590452353602')
 const PI34 = new D34('3.14159265358979323846264338327950288')
 const E34 = new D34('2.71828182845904523536028747135266250')
 const PIW = new W34('3.14159265358979323846264338327950288419716939937511')
-export const piOf = (C: DClass) => (C === D15 ? PI15 : PI34)
-export const eOf = (C: DClass) => (C === D15 ? E15 : E34)
+export const piOf = (C: DClass) => (C === D15 ? PI15 : C === D23 ? PI23 : PI34)
+export const eOf = (C: DClass) => (C === D15 ? E15 : C === D23 ? E23 : E34)
 
 /** How a value came about; decides whether it is first shown as a fraction, decimal or in degrees. */
 export const FRAC = 1 // a fraction was entered
@@ -44,7 +65,7 @@ function check(d: Decimal): Decimal {
   return d.abs().lt(MIN) ? (new (d.constructor as DClass)(0) as Decimal) : d
 }
 
-export function toDec(x: Exact, C: DClass = D15): Decimal {
+export function toDec(x: Exact, C: DClass = BASE): Decimal {
   const W = work(C)
   let s: Decimal = new W(0)
   for (const { q, r } of x.t) {
@@ -56,23 +77,23 @@ export function toDec(x: Exact, C: DClass = D15): Decimal {
   return new C(s).toSignificantDigits(C.precision)
 }
 
-export const real = (d: Decimal | number | string, f = 0, C: DClass = D15): Real => ({
+export const real = (d: Decimal | number | string, f = 0, C: DClass = BASE): Real => ({
   k: 'r',
   d: check(typeof d === 'string' ? new C(d).toSignificantDigits(C.precision) : new C(d)),
   f,
 })
-export const exact = (x: Exact, f = 0, C: DClass = D15): Real => ({ k: 'r', d: check(toDec(x, C)), x, f })
-export const int = (n: number | bigint, C: DClass = D15): Real => {
+export const exact = (x: Exact, f = 0, C: DClass = BASE): Real => ({ k: 'r', d: check(toDec(x, C)), x, f })
+export const int = (n: number | bigint, C: DClass = BASE): Real => {
   const x = X.fromInt(n)
   return x ? { k: 'r', d: new C(n.toString()), x, f: 0 } : real(n.toString(), 0, C)
 }
 /** Exact if possible, else the decimal. */
 const pick = (x: Exact | undefined, d: () => Decimal, f: number, C: DClass): Real => (x ? exact(x, f, C) : { k: 'r', d: check(d()), f })
 const round = (C: DClass, d: Decimal): Decimal => new C(d).toSignificantDigits(C.precision)
-const clsOf = (a: Real): DClass => a.d.constructor as DClass
+export const clsOf = (a: Real): DClass => a.d.constructor as DClass
 
 /** Parse digits typed by the user: "12.5", "1.2E-3". */
-export function literal(s: string, C: DClass = D15): Real {
+export function literal(s: string, C: DClass = BASE): Real {
   const m = /^(\d*)(?:\.(\d*))?(?:E(-?\d+))?$/.exec(s)
   if (!m || (!m[1] && !m[2])) throw argError()
   const e = Number(m[3] ?? 0)
@@ -88,7 +109,7 @@ export function literal(s: string, C: DClass = D15): Real {
 }
 
 /** 1.2(34) = 1.2343434… */
-export function recurring(whole: string, fixed: string, period: string, C: DClass = D15): Real {
+export function recurring(whole: string, fixed: string, period: string, C: DClass = BASE): Real {
   if (period.length > 14) return literal(`${whole}.${fixed}${period.slice(0, 15)}`, C)
   const p = 10n ** BigInt(fixed.length)
   const nines = 10n ** BigInt(period.length) - 1n
@@ -233,7 +254,7 @@ export function root(n: Real, y: Real): Real {
 // ---------------------------------------------------------------- recognising decimals
 
 /** The fraction with the fewest digits equal to d in all 15 digits, if numerator and denominator fit. */
-export function toRational(d: Decimal, digits: number, tol = 2e-15): Rat | undefined {
+export function toRational(d: Decimal, digits: number, tol = noise()): Rat | undefined {
   if (d.isZero()) return { n: 0n, d: 1n }
   const v = d.abs()
   if (v.gte('1e10') || v.lt('1e-10')) return undefined
@@ -255,11 +276,11 @@ export function toRational(d: Decimal, digits: number, tol = 2e-15): Rat | undef
 }
 
 /** An exact value for a computed decimal: a fraction, or a simple multiple of pi. */
-export function recognise(d: Decimal, tol = 2e-15): Exact | undefined {
+export function recognise(d: Decimal, tol = noise()): Exact | undefined {
   const q = toRational(d, 9, tol)
   if (q) return X.fromRat(X.rat(q.n, q.d))
   if (d.abs().gte(1e6)) return undefined
-  const p = toRational(new W34(d).div(PIW), 5, Math.max(tol, 1e-14))
+  const p = toRational(new W34(d).div(PIW), 5, Math.max(tol, BASE === D15 ? 1e-14 : 1e-21))
   return p && p.n !== 0n ? X.fromRat(X.rat(p.n, p.d), 1) : undefined
 }
 
@@ -304,7 +325,7 @@ function quarterTurns(a: Real, u: Angle): number | undefined {
   if (u !== 'Rad' || isZero(a)) return undefined
   const k = new W34(a.d).div(PIW).times(2)
   const n = k.round()
-  return !n.isZero() && k.minus(n).abs().div(n.abs()).lt(1e-14) ? n.mod(4).plus(4).mod(4).toNumber() : undefined
+  return !n.isZero() && k.minus(n).abs().div(n.abs()).lt(clsOf(a) === D15 ? 1e-14 : 1e-21) ? n.mod(4).plus(4).mod(4).toNumber() : undefined
 }
 
 const fnReal = (C: DClass, d: Decimal, f = DEC) => real(round(C, d), f, C)
@@ -407,7 +428,7 @@ export function hyp(name: 'sinh' | 'cosh' | 'tanh' | 'asinh' | 'acosh' | 'atanh'
 export function ln(a: Real): Real {
   if (a.d.lte(0)) throw mathError()
   const C = clsOf(a)
-  if (C === D15 && a.d.eq(E15)) return int(1)
+  if (a.d.eq(eOf(C))) return int(1, C)
   return fnReal(C, new (work(C))(a.d).ln())
 }
 /** Logarithm to any base; base 10 when omitted. */
@@ -421,7 +442,7 @@ export function exp(a: Real): Real {
   const C = clsOf(a)
   if (a.d.gt('230.2585092')) throw mathError()
   if (isZero(a)) return int(1, C)
-  if (C === D15 && a.d.eq(1)) return real(E15, DEC)
+  if (C !== D34 && a.d.eq(1)) return real(eOf(C), DEC, C)
   return a.d.lt(-300) ? int(0, C) : fnReal(C, new (work(C))(a.d).exp())
 }
 export function exp10(a: Real): Real {
@@ -467,7 +488,7 @@ export const gcd = (a: Real, b: Real): Real => int(X.gcdBig(bigOf(a), bigOf(b)),
 export function lcm(a: Real, b: Real): Real {
   const [x, y] = [bigOf(a), bigOf(b)]
   if (x < 0n || y < 0n) throw mathError()
-  return x === 0n || y === 0n ? int(0) : withInt(real(((x / X.gcdBig(x, y)) * y).toString(), 0, clsOf(a)))
+  return x === 0n || y === 0n ? int(0, clsOf(a)) : withInt(real(((x / X.gcdBig(x, y)) * y).toString(), 0, clsOf(a)))
 }
 export const trunc = (a: Real): Real => withInt({ k: 'r', d: a.d.trunc().plus(0), f: 0 })
 export const floor = (a: Real): Real => withInt({ k: 'r', d: a.d.floor().plus(0), f: 0 })

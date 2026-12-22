@@ -1,6 +1,7 @@
 /** Draws the display onto 96×31 dots, laying expressions out as in a textbook. */
 import { AXIS, LINE, glyphOf, type Size } from './font.ts'
 import type { Cursor } from './editor.ts'
+import { placed } from './glyphs.ts'
 import type { Display, GridScreen, Screen } from './machine.ts'
 import type { View } from './format.ts'
 import { TOK, tok, type Row, type Tpl } from './tokens.ts'
@@ -35,7 +36,6 @@ const shift = (b: Box, x: number, y: number): Pick<Box, 'd' | 'cur'> => ({
 function chars(s: string, size: Size): Box {
   const out: Box = { w: 0, h: LINE[size], mid: AXIS[size], d: [] }
   for (const ch of s) {
-    const c = ch.codePointAt(0)!
     let g = glyphOf(ch, size)
     let y = 0
     if (ch === '⏨') {
@@ -48,12 +48,10 @@ function chars(s: string, size: Size): Box {
       out.w += 12
       continue
     }
-    if (c >= 0xe100 && c < 0xe300) {
-      g = glyphOf(String.fromCharCode(c - 0xe100), 'med')
-      y = LINE[size] - 7
-    } else if (c >= 0xe300 && c < 0xe700) {
-      g = glyphOf(String.fromCharCode(c - 0xe300), 'med')
-      y = size === 'big' ? -1 : -2
+    const p = placed(ch)
+    if (p) {
+      g = glyphOf(p.ch, 'med')
+      y = p.at === 'low' ? LINE[size] - 7 : size === 'big' ? -1 : -2
     }
     for (const [r, b] of g.rows.entries()) for (const x of bitsAt(b, g.w)) out.d.push([out.w + x, r + y])
     out.w += g.w + 1

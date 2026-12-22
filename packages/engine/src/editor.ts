@@ -8,7 +8,6 @@ export interface Cursor {
   pos: number
 }
 
-const MAX_BYTES = 99
 const MAX_DEPTH = 12
 /** Vertical moves inside a template: slot -> slot. */
 const UP: Partial<Record<TplKind, Record<number, number>>> = {
@@ -76,8 +75,15 @@ export class Editor {
   /** Linear: overwrite mode. Natural: the next template swallows the operand to the right. */
   ins = false
 
-  constructor(math: boolean) {
+  /** How long the line may be. */
+  max: number
+
+  constructor(math: boolean, max = 99) {
     this.math = math
+    this.max = max
+  }
+  get used(): number {
+    return size(this.root)
   }
 
   get row(): Row {
@@ -100,7 +106,7 @@ export class Editor {
   }
 
   private put(n: Node, bytes: number): boolean {
-    if (size(this.root) + bytes > MAX_BYTES || this.cur.path.length > MAX_DEPTH) return false
+    if (size(this.root) + bytes > this.max || this.cur.path.length > MAX_DEPTH) return false
     const over = !this.math && this.ins && this.cur.pos < this.row.length ? 1 : 0
     this.row.splice(this.cur.pos, over, n)
     return true
@@ -204,6 +210,13 @@ export class Editor {
       }
     }
     return false
+  }
+  /** Leave the innermost template, to the right or to the left of it. */
+  jump(to: 'left' | 'right'): boolean {
+    const top = this.cur.path.pop()
+    if (!top) return false
+    this.cur.pos = top[0] + (to === 'right' ? 1 : 0)
+    return true
   }
   home() {
     this.cur = { path: [], pos: 0 }

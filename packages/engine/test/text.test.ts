@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest'
-import { KEYS, KEYMAP, KEY_IDS, Machine, TextError, describe, keysFor, parseKeys, readText, rowText, toLinear } from '../src/index.ts'
+import { KEYS, KEYMAP, KEY_IDS, Machine, TextError, describe, keysFor, parseKeys, readText, rowText, toLinear, type OldKey } from '../src/index.ts'
 
 /** Type an expression by pressing real keys, and read the result. */
 const calc = (text: string, setup = '') => {
@@ -47,9 +47,10 @@ group('typed maths', () => {
   it('the keyboard list covers every key once', () => {
     expect(KEYS.map((k) => k.id).sort()).toEqual([...KEY_IDS].sort())
     for (const k of KEYS) {
+      const [plain, shift, alpha] = KEYMAP[k.id as OldKey]
       // SHIFT = shows a decimal at once; the keyboard has no legend for it.
-      if (k.id !== '=') expect(!!k.shift, k.id).toBe(!!KEYMAP[k.id][1] && KEYMAP[k.id][1] !== KEYMAP[k.id][0])
-      expect(!!k.alpha, k.id).toBe(!!KEYMAP[k.id][2] && KEYMAP[k.id][2] !== KEYMAP[k.id][0])
+      if (k.id !== '=') expect(!!k.shift, k.id).toBe(!!shift && shift !== plain)
+      expect(!!k.alpha, k.id).toBe(!!alpha && alpha !== plain)
     }
   })
 })

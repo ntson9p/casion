@@ -1,7 +1,7 @@
 export * from './machine.ts'
 export * from './describe.ts'
 export * from './keys.ts'
-export { KEY_IDS, TOK, TPL, VARS, VAR_KEYS, tok, type KeyId, type Row, type Node, type Tok, type TplKind, type VarName } from './tokens.ts'
+export { KEY_IDS, TOK, TPL, VARS, VAR_KEYS, tok, type KeyId, type OldKey, type Row, type Node, type Tok, type TplKind, type VarName } from './tokens.ts'
 export { CONSTANTS, CONVERSIONS } from './constants.ts'
 export { CalcError, type ErrorKind } from './errors.ts'
 export { rowText, isTpl, type Cursor } from './editor.ts'

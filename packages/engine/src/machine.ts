@@ -12,7 +12,7 @@ import { STAT_TYPES, Stats, binomial, inverseNormal, normalCd, normalPd, poisson
 import { cubic, inequality, linear, quadratic, ratio, type Rel, type Root } from './solve.ts'
 import { dmsRow, engRow, engStart, factorRow, firstView, numberRow, realViews, viewsOf, type Format, type View } from './format.ts'
 import { digitsOf, type Digits } from './display.ts'
-import { STAT_MENUS, TOK, TPL, VARS, VAR_KEYS, tok, type KeyId, type Row, type TplKind, type VarName } from './tokens.ts'
+import { STAT_MENUS, TOK, TPL, VARS, VAR_KEYS, tok, type KeyId, type OldKey, type OldVar, type Row, type TplKind, type VarName } from './tokens.ts'
 
 export interface Settings {
   io: 'MathO' | 'LineO' | 'LineIO'
@@ -66,7 +66,7 @@ interface Ui {
   marks?(): string[]
   /** Settings changed while this screen is open. */
   refresh?(): void
-  store?(v: VarName): void
+  store?(v: OldVar): void
 }
 interface Menu {
   pages: { lines: string[]; on: Record<string, () => void> }[]
@@ -77,7 +77,7 @@ interface Menu {
 
 type Triple = [string, string?, string?]
 /** What each key does alone, after SHIFT, and after ALPHA. T: token, L: template. */
-export const KEYMAP: Record<KeyId, Triple> = {
+export const KEYMAP: Record<OldKey, Triple> = {
   SHIFT: ['shift', 'shift', 'shift'], ALPHA: ['alpha', 'alpha', 'alpha'], UP: ['up', 'up', 'up'], DOWN: ['down', 'down', 'down'], LEFT: ['left', 'left', 'left'], RIGHT: ['right', 'right', 'right'],
   MODE: ['mode', 'setup', 'mode'], ON: ['on', 'on', 'on'],
   CALC: ['calc', 'solve', 'T:='], INT: ['L:int', 'L:ddx', 'T::'], INV: ['T:inv', 'T:!'], LOGAB: ['L:logb', 'L:sum', 'L:prod'],
@@ -96,7 +96,7 @@ const BASE_LABEL: Record<Base, string> = { DEC: 'Dec', HEX: 'Hex', BIN: 'Bin', O
 const CONTINUES = new Set(['op', 'post', 'low'])
 const DIGIT = /^T:\d$/
 
-const memoZero = () => Object.fromEntries(VARS.map((v) => [v, R.int(0)])) as Record<VarName, Value>
+const memoZero = () => Object.fromEntries(VARS.map((v) => [v, R.int(0)])) as Record<OldVar, Value>
 
 export interface MachineOptions {
   /** Seed for Ran# and RanInt#, so that a run can be repeated. */
@@ -197,7 +197,8 @@ export class Machine {
       return
     }
     this.mod = ''
-    const [plain, shift, alpha] = KEYMAP[key]
+    if (!(key in KEYMAP)) return
+    const [plain, shift, alpha] = KEYMAP[key as OldKey]
     let a = mod === 'S' ? shift : mod === 'A' ? alpha : plain
     if (!mod && this.mode === 'CMPLX' && key === 'ENG') a = 'T:i'
     if (!mod && this.mode === 'BASE-N' && !this.menu) {
@@ -433,7 +434,7 @@ export class Machine {
     }])
   }
 
-  private recall(name: VarName) {
+  private recall(name: OldVar) {
     if (this.ui instanceof CalcUi) this.ui.recall(name)
   }
 
@@ -1063,7 +1064,7 @@ class CalcUi implements Ui {
     }, this.fix())
     return ok ? m.ans : undefined
   }
-  store(name: VarName) {
+  store(name: OldVar) {
     const v = this.settle([`'→${name}`])
     if (v) this.m.vars[name] = v
   }
@@ -1076,7 +1077,7 @@ class CalcUi implements Ui {
       m.vars.M = V.cAdd(M, a === 'm+' ? v : V.cNeg(v))
     }, this.fix())
   }
-  recall(name: VarName) {
+  recall(name: OldVar) {
     this.res = undefined
     this.again = undefined
     this.ed.load([`v${name}`])
@@ -1108,7 +1109,7 @@ class CalcUi implements Ui {
   private ask(names: VarName[], i: number, done: () => void) {
     const { m } = this
     if (i === names.length) return done()
-    const n = names[i]
+    const n = names[i] as OldVar
     m.ui = new PromptUi(m, `${n}?`, m.vars[n] as Real, (v) => {
       m.vars[n] = v
       this.ask(names, i + 1, done)
@@ -1121,7 +1122,7 @@ class CalcUi implements Ui {
     m.attempt(() => {
       const [s, ...more] = parseLine(ed.root)
       if (more.length) throw new CalcError('Syntax ERROR')
-      const name = s.solveFor ?? 'X'
+      const name = (s.solveFor ?? 'X') as OldVar
       const all = varsIn(s)
       if (!all.includes(name)) throw new CalcError('Variable ERROR')
       const others = all.filter((v) => v !== name)
@@ -1210,7 +1211,7 @@ class LinesUi implements Ui {
     if (a === 'ac') this.cancel()
     else if (a === '=' || a === 'solve') this.next()
   }
-  store(v: VarName) {
+  store(v: OldVar) {
     if (this.value) this.m.vars[v] = this.value
   }
   screen(): Screen {
@@ -1290,7 +1291,7 @@ class SolutionsUi implements Ui {
   refresh() {
     this.shown?.refresh()
   }
-  store(name: VarName) {
+  store(name: OldVar) {
     const { v } = this.items[this.i]
     if (v) this.m.vars[name] = v
   }
@@ -1381,7 +1382,7 @@ interface GridSpec {
   clear?: () => void
   ac: (g: GridUi) => void
   other?: (a: string) => void
-  store?: (v: VarName) => void
+  store?: (v: OldVar) => void
 }
 
 /** Cut a number down to the six characters of a table cell. Extra decimals are dropped, not rounded. */
@@ -1404,7 +1405,7 @@ class GridUi implements Ui {
   private top = 0
   private left = 0
   ed = new Editor(false)
-  store?: (v: VarName) => void
+  store?: (v: OldVar) => void
 
   constructor(m: Machine, spec: GridSpec) {
     this.m = m
