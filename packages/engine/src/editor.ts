@@ -259,7 +259,7 @@ export class Editor {
   }
 }
 
-const loose = (n: Node | undefined, set: string) => n === undefined || (typeof n === 'string' && (set.includes(n) || n === 'neg' || /^'[<≤▌]/.test(n) || (n.endsWith('(') && set.includes('('))))
+const loose = (n: Node | undefined, set: string) => n === undefined || (typeof n === 'string' && (set.includes(n) || n === 'neg' || /^'[<≤▌x]|^[<>≤≥≠]$/.test(n) || (n.endsWith('(') && set.includes('('))))
 
 /** Plain-text form of an expression or result. */
 export function rowText(r: Row): string {

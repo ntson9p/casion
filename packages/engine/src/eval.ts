@@ -9,7 +9,7 @@ import type { Ast } from './parser.ts'
 import { CalcError, argError, dimError, mathError } from './errors.ts'
 import { roundTo, type Digits } from './display.ts'
 import { CONSTANTS, CONVERSIONS, ENG_POWER, UNITS } from './constants.ts'
-import { normP, normQ, normR, type Stats } from './stats.ts'
+import { normFive, normP, normQ, normR, type Stats } from './stats.ts'
 import { WIZ_STATS, type VarName } from './tokens.ts'
 import { ELEMENTS } from './science.ts'
 
@@ -169,7 +169,7 @@ function atom(id: string, c: Ctx): Value {
   if (id.startsWith('K_')) {
     const v = c.wiz?.consts[id]
     if (!v) throw syntax()
-    return R.literal(v, C)
+    return /^\d{1,12}$/.test(v) ? R.int(Number(v), C) : R.real(v, 0, C)
   }
   if (id.startsWith('const')) return R.real(CONSTANTS[Number(id.slice(5)) - 1].v, 0, C)
   if (id.startsWith('Mat')) {
@@ -230,7 +230,9 @@ function postfix(id: string, v: Value, c: Ctx): Value {
     const plain = (v: Real) => (old ? decimal(v) : v)
     if (k.k === 'temp') {
       const [t, r95, r59] = [R.int(32, C), R.frac(R.int(9, C), R.int(5, C)), R.frac(R.int(5, C), R.int(9, C))]
-      return plain(k.from === '°F' ? R.mul(R.sub(r, t), r59) : R.add(R.mul(r, r95), t))
+      const v = k.from === '°F' ? R.mul(R.sub(r, t), r59) : R.add(R.mul(r, r95), t)
+      // Temperatures stay decimal even where lengths and weights give fractions.
+      return old ? decimal(v) : R.decimalOnly(v.d)
     }
     return plain((k.inv ? R.div : R.mul)(r, R.literal(k.k, C)))
   }
@@ -392,8 +394,8 @@ function call(a: Ast & { n: 'fn' }, c: Ctx): Value {
     case 'P(': case 'Q(': case 'R(':
       stat(c)
       {
-        const p = { P: normP, Q: normQ, R: normR }[id[0] as 'P'](x.d.toNumber())
-        return c.wiz ? R.decimalOnly(p.d.toDecimalPlaces(5)) : p
+        const t = x.d.toNumber()
+        return c.wiz ? normFive(id[0] as 'P', t) : { P: normP, Q: normQ, R: normR }[id[0] as 'P'](t)
       }
   }
   throw syntax()

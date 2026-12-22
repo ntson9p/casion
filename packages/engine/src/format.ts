@@ -19,6 +19,10 @@ export interface Format {
   recurring: boolean
   complex: 'a+bi' | 'r∠θ'
   angle: R.Angle
+  /** The newer models write x and y in lower case. */
+  wiz?: boolean
+  /** Put both parts of a complex number over one denominator (fx-880BTG). */
+  joint?: boolean
 }
 
 export type ViewKind = 'exact' | 'recurring' | 'decimal' | 'dms' | 'eng' | 'factors' | 'text'
@@ -171,8 +175,10 @@ export function complexViews(v: V.Cx, f: Format): View[] {
 
 export function pairViews(p: Pair, f: Format): View[] {
   const plain: Format = { ...f, recurring: false }
-  const [a, b] = [realViews(p.a, plain), realViews(p.b, plain)]
-  const names = { Pol: ['r', 'θ'], Rec: ['X', 'Y'], '÷R': ['', 'R'] }[p.kind]
+  // The newer models show coordinates as plain numbers.
+  const seen = (v: Real) => (f.wiz ? [{ row: numberRow(v.d, f.digits) }] : realViews(v, plain))
+  const [a, b] = [seen(p.a), seen(p.b)]
+  const names = { Pol: ['r', 'θ'], Rec: f.wiz ? ['x', 'y'] : ['X', 'Y'], '÷R': ['', 'R'] }[p.kind]
   const make = (i: number): View => {
     const [s, t] = [a.at(i)!.row, b.at(i)!.row]
     if (f.math) return { kind: i ? 'decimal' : 'exact', row: [...(names[0] ? [`'${names[0]}`, '='] : []), ...s, ',', `'${names[1]}`, '=', ...t] }

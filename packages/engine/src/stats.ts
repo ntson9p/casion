@@ -241,6 +241,17 @@ export const normP = (t: number): Real => num(1 - upper(t))
 export const normR = (t: number): Real => num(upper(t))
 export const normQ = (t: number): Real => num(Math.abs(0.5 - upper(Math.abs(t))))
 
+/**
+ * P, Q and R of the newer models: five decimals, from the approximation in Abramowitz & Stegun 26.2.19.
+ * It is the one that agrees with every example in both user's guides, including one where the exact value rounds the other way.
+ */
+export function normFive(id: 'P' | 'Q' | 'R', t: number): Real {
+  const z = Math.abs(t)
+  const tail = 0.5 * [0.0000053830, 0.0000488906, 0.0000380036, 0.0032776263, 0.0211410061, 0.0498673470, 1].reduce((s, k) => s * z + k) ** -16
+  const v = id === 'Q' ? 0.5 - tail : (id === 'P') === t < 0 ? tail : 1 - tail
+  return decimalOnly(new (base())(v.toFixed(5)))
+}
+
 export function normalPd(x: number, s: number, m: number): Real {
   if (s <= 0) throw mathError()
   return num(Math.exp(-(((x - m) / s) ** 2) / 2) / (s * SQRT2PI))

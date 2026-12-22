@@ -1,5 +1,5 @@
 /** The keyboard: where each key sits, what is printed on it, and names people use for it. */
-import { KEY_IDS, type KeyId } from './tokens.ts'
+import type { KeyId } from './tokens.ts'
 
 export interface KeyInfo {
   id: KeyId
@@ -83,9 +83,13 @@ export const KEYS: KeyInfo[] = [
   k('=', '=', 9, 5, 'num', 'Equals', { aliases: ['EXE', 'ENTER', 'EQUALS'] }),
 ]
 
-const LOOKUP = new Map<string, KeyId>()
-for (const id of KEY_IDS) LOOKUP.set(id, id)
-for (const { id, aliases } of KEYS) for (const a of aliases ?? []) if (!LOOKUP.has(a.toUpperCase())) LOOKUP.set(a.toUpperCase(), id)
+type Names = Map<string, KeyId>
+const namesOf = (keys: KeyInfo[]): Names => {
+  const map: Names = new Map(keys.map(({ id }) => [id, id]))
+  for (const { id, aliases } of keys) for (const a of aliases ?? []) if (!map.has(a.toUpperCase())) map.set(a.toUpperCase(), id)
+  return map
+}
+const NAMES = new WeakMap<KeyInfo[], Names>()
 
 export class UnknownKey extends Error {}
 
@@ -93,18 +97,21 @@ export class UnknownKey extends Error {}
  * Read a key sequence such as "SHIFT SIN 0.5 ) =" or "[SHIFT][SIN] 30".
  * Names are separated by spaces or square brackets; runs of digits and signs may be written together.
  */
-export function parseKeys(text: string): KeyId[] {
+export function parseKeys(text: string, keys: KeyInfo[] = KEYS): KeyId[] {
+  const names = NAMES.get(keys) ?? namesOf(keys)
+  NAMES.set(keys, names)
   const out: KeyId[] = []
   // [KEY] groups may contain anything but a bracket.
+  const run = names.has('X') ? /^[\d.()+\-*/=×÷−X𝑥]+$/iu : /^[\d.()+\-*/=×÷−]+$/
   for (const part of text.replace(/\[([^\]]+)\]/g, ' $1 ').trim().split(/[\s]+/)) {
     if (!part) continue
-    const id = LOOKUP.get(part.toUpperCase())
+    const id = names.get(part.toUpperCase())
     if (id) {
       out.push(id)
       continue
     }
-    const chars = [...part].map((c) => LOOKUP.get(c))
-    if (!/^[\d.()+\-*/=×÷−]+$/.test(part) || chars.some((c) => !c)) throw new UnknownKey(part)
+    const chars = [...part].map((c) => names.get(c.toUpperCase()))
+    if (!run.test(part) || chars.some((c) => !c)) throw new UnknownKey(part)
     out.push(...(chars as KeyId[]))
   }
   return out

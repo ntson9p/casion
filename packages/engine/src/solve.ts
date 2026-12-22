@@ -148,6 +148,76 @@ function numericRoots(k: Decimal[]): Decimal[] {
   return [x, b1.neg().plus(s).div(k[0].times(2)), b1.neg().minus(s).div(k[0].times(2))]
 }
 
+/** Highest and lowest points of a cubic that has them. */
+export function turningPoints(a: Real, b: Real, c: Real, d: Real): { max: { x: Real; y: Real }; min: { x: Real; y: Real } } | undefined {
+  const roots = quadratic(R.mul(R.int(3), a), R.mul(R.int(2), b), c).roots.filter((v): v is Real => v.k === 'r')
+  if (roots.length < 2) return undefined
+  const [lo, hi] = roots.sort((p, q) => p.d.cmp(q.d)).map((x) => ({ x: plain(x), y: plain([a, b, c, d].reduce((s, k) => R.add(R.mul(s, x), k), R.int(0))) }))
+  return a.d.isNeg() ? { max: hi, min: lo } : { max: lo, min: hi }
+}
+
+/** Roots of a quartic: real ones from the largest down, then complex pairs. Whole numbers and fractions are exact. */
+export function quartic(k: Real[]): Root[] {
+  if (R.isZero(k[0])) throw mathError()
+  const C = Decimal.clone({ precision: 60, minE: -9e15, maxE: 9e15 })
+  type Z = [Decimal, Decimal]
+  const mul = ([a, b]: Z, [c, d]: Z): Z => [a.times(c).minus(b.times(d)), a.times(d).plus(b.times(c))]
+  const sub = (p: Z, q: Z): Z => [p[0].minus(q[0]), p[1].minus(q[1])]
+  const div = (p: Z, q: Z): Z => {
+    const n = q[0].times(q[0]).plus(q[1].times(q[1]))
+    const t = mul(p, [q[0], q[1].neg()])
+    return [t[0].div(n), t[1].div(n)]
+  }
+  const size = (z: Z) => z[0].abs().plus(z[1].abs())
+  const lead = new C(R.lift(k[0], R.D34).d)
+  const c = k.map((v) => new C(R.lift(v, R.D34).d).div(lead) as Decimal)
+  const at = (z: Z): Z => c.reduce<Z>((s, q) => {
+    const t = mul(s, z)
+    return [t[0].plus(q), t[1]]
+  }, [new C(0), new C(0)])
+  // Durand-Kerner: all four roots at once, scaled to the size of the roots.
+  const bound = c.slice(1).reduce((s, q, i) => Math.max(s, q.isZero() ? 0 : Math.exp(q.abs().ln().toNumber() / (i + 1))), 0) || 1
+  let z: Z[] = [0, 1, 2, 3].map((i) => [new C(bound * Math.cos(0.7 + (i * Math.PI) / 2)), new C(bound * Math.sin(0.7 + (i * Math.PI) / 2))])
+  for (let n = 0; n < 300; n++) {
+    let move = new C(0) as Decimal
+    z = z.map((p, i) => {
+      const w = z.reduce<Z>((s, q, j) => (i === j ? s : mul(s, sub(p, q))), [new C(1), new C(0)])
+      if (size(w).isZero()) return [p[0].plus(bound * 1e-3), p[1].plus(bound * 2e-3)]
+      const step = div(at(p), w)
+      move = Decimal.max(move, size(step))
+      return sub(p, step)
+    })
+    if (move.lt(new C(bound).times('1e-50'))) break
+  }
+  // Repeated roots arrive as a tight cluster; its middle is the accurate value.
+  const groups: Z[][] = []
+  for (const p of z) {
+    const g = groups.find((q) => size(sub(p, q[0])).lt(bound * 1e-8))
+    if (g) g.push(p)
+    else groups.push([p])
+  }
+  const mean = groups.map((g) => [g.reduce((s, p) => s.plus(p[0]), new C(0) as Decimal).div(g.length), g.reduce((s, p) => s.plus(p[1]), new C(0) as Decimal).div(g.length)] as Z)
+  const B = R.base()
+  const eps = bound * 1e-12
+  const value = (d: Decimal): Real => {
+    if (d.abs().lt(bound * 1e-25)) return R.int(0)
+    const v = new B(d.toSignificantDigits(B.precision))
+    const q = R.toRational(new B(d.toSignificantDigits(B.precision)), 12, 1e-14)
+    const x = q && X.fromRat(q)
+    return x ? plain(R.exact(x)) : R.decimalOnly(v)
+  }
+  const rational = k.every((v) => X.asRat(v.x))
+  const real = mean.filter((p) => p[1].abs().lt(eps)).map((p) => {
+    const v = value(p[0])
+    // A fraction counts only if it really solves the equation.
+    if (v.x && rational && !R.isZero(k.reduce((s, q) => R.add(R.mul(s, v), q), R.int(0)))) return R.decimalOnly(new B(p[0].toSignificantDigits(B.precision)))
+    return v
+  })
+  real.sort((p, q) => q.d.cmp(p.d))
+  const pairs = mean.filter((p) => p[1].gte(eps)).sort((p, q) => q[0].cmp(p[0]) || q[1].cmp(p[1]))
+  return [...real, ...pairs.flatMap((p) => [V.cx(value(p[0]), value(p[1])), V.cx(value(p[0]), R.neg(value(p[1])))])]
+}
+
 // ---------------------------------------------------------------- inequalities
 
 export type Rel = '>' | '<' | '≥' | '≤'
@@ -158,7 +228,7 @@ export interface Inequality {
 }
 
 export function inequality(coef: Real[], rel: Rel): Inequality {
-  const roots = (coef.length === 3 ? quadratic(coef[0], coef[1], coef[2]).roots : cubic(coef[0], coef[1], coef[2], coef[3]))
+  const roots = (coef.length === 3 ? quadratic(coef[0], coef[1], coef[2]).roots : coef.length === 4 ? cubic(coef[0], coef[1], coef[2], coef[3]) : quartic(coef))
     .filter((v): v is Real => v.k === 'r')
     .sort((p, q) => p.d.cmp(q.d))
   const strict = rel === '>' || rel === '<'
