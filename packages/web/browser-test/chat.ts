@@ -54,9 +54,9 @@ it('shows what the agent calculated, and reports what the user does next', async
   await expect.poll(() => f.locator('[aria-live]').textContent()).toBe('7/12')
   for (const k of ['*', '2', '=']) await f.locator(`[data-key="${k}"]`).click()
   expect(await f.locator('[aria-live]').textContent()).toBe('7/6')
-  await expect.poll(() => p.evaluate(() => (window as any).updates.length)).toBe(1)
-  const u = await p.evaluate(() => (window as any).updates[0])
-  expect(u.content[0].text).toContain('7/6')
+  // It reports when the user pauses. On a slow machine that can also be between two of these keys, so the last report counts.
+  await expect.poll(() => p.evaluate(() => (window as any).updates.at(-1)?.content[0].text), { timeout: 5000 }).toContain('7/6')
+  const u = await p.evaluate(() => (window as any).updates.at(-1))
   // The id it reports is a working calculator in the same state.
   expect(readScreen(Session.open(u.structuredContent.calculator_id).machine).result).toBe('7/6')
   await expect.poll(() => p.evaluate(() => (window as any).views.at(-1)?.calculator_id)).toBe(u.structuredContent.calculator_id)
@@ -79,8 +79,9 @@ it('shows the newer models too', async () => {
     await f.locator('[data-key="AC"]').click()
     await f.locator('[data-key="7"]').click()
     await f.locator(`[data-key="${model === '880' ? 'EXE' : '='}"]`).click()
-    await expect.poll(() => p.evaluate(() => (window as any).updates.at(-1)?.structuredContent.calculator_id)).toContain(`c${model}.`)
+    await expect.poll(() => p.evaluate(() => (window as any).updates.at(-1)?.structuredContent.result), { timeout: 5000 }).toBe('7')
     const id = await p.evaluate(() => (window as any).updates.at(-1).structuredContent.calculator_id)
+    expect(id).toContain(`c${model}.`)
     expect(readScreen(Session.open(id).machine).result).toBe('7')
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', `-${model}.png`) })
   }

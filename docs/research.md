@@ -31,7 +31,7 @@ maths, so that other models can be added.
 
 | | fx-580VN X | fx-880BTG |
 |---|---|---|
-| Screen | 192 x 63 dots | 192 x 63 dots |
+| Screen, with the line of status signs | 192 x 71 dots | 192 x 71 dots |
 | Languages of the menus | English, Vietnamese | English, Vietnamese |
 | Constants | 47, CODATA 2014 | 47, CODATA 2018 |
 | Statistics rows (with y or frequency, with both) | 160 (80, 53) | 160 (80, 53) |
