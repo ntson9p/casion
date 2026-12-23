@@ -43,6 +43,9 @@ export class Calculator {
   private blink = true
   private flashes = new Map<Element, number>()
   private sizes = new ResizeObserver(() => this.paint())
+  private blinker?: ReturnType<typeof setInterval>
+  /** Everything listening outside `el` stops when this aborts. */
+  private gone = new AbortController()
 
   constructor(host: HTMLElement, opt: CalculatorOptions) {
     this.opt = opt
@@ -52,7 +55,7 @@ export class Calculator {
     this.wire()
     this.use(opt.machine)
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setInterval(() => {
+      this.blinker = setInterval(() => {
         if (!this.frame.cursor || document.hidden) return
         this.blink = !this.blink
         this.paint()
@@ -116,7 +119,8 @@ export class Calculator {
         timer = setTimeout(again, 450)
       }
     })
-    for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, stop)
+    for (const t of ['pointerup', 'pointercancel', 'blur']) addEventListener(t, stop, { signal: this.gone.signal })
+    this.gone.signal.addEventListener('abort', stop)
     this.el.addEventListener('pointerleave', stop)
     this.el.addEventListener('contextmenu', (e) => (e.target as Element).closest('[data-key]') && e.preventDefault())
     // Clicks without a pointer come from the keyboard or assistive technology.
@@ -124,6 +128,15 @@ export class Calculator {
       const b = (e.target as Element).closest<HTMLElement>('[data-key]')
       if (b && e.detail === 0) this.press(b.dataset.key as KeyId)
     })
+  }
+
+  /** Take the calculator off the page for good, timers and listeners included. */
+  destroy() {
+    this.gone.abort()
+    this.sizes.disconnect()
+    clearInterval(this.blinker)
+    for (const t of this.flashes.values()) clearTimeout(t)
+    this.el.remove()
   }
 
   press(key: KeyId) {
