@@ -6,7 +6,7 @@ import type { Value } from '../values.ts'
 import { CalcError } from '../errors.ts'
 import type { Editor } from '../editor.ts'
 import { parseLine, type Ast } from '../parser.ts'
-import { evaluate, type Base, type Ctx, type Mode } from '../eval.ts'
+import { budget, evaluate, newPool, type Base, type Ctx, type Mode, type Pool } from '../eval.ts'
 import { Stats, type StatType } from '../stats.ts'
 import { numberRow, realViews, viewsOf, type Format, type View } from '../format.ts'
 import { rowText } from '../editor.ts'
@@ -66,12 +66,13 @@ export abstract class Wiz {
   ui!: Ui
   on = true
   private rng: number
-  private maxWork: number
+  private maxWork?: number
+  private pool: Pool = newPool()
 
   constructor(C: DClass, opt: WizOptions = {}) {
     this.C = C
     this.rng = (opt.seed ?? 1) >>> 0
-    this.maxWork = opt.maxWork ?? 20000
+    this.maxWork = opt.maxWork
     this.within(() => {
       this.clearMemory()
       this.ui = new CalcUi(this)
@@ -127,7 +128,7 @@ export abstract class Wiz {
   ctx(): Ctx {
     return {
       mode: MODES[this.app], angle: this.set.angle, digits: this.set.digits, base: this.base, vars: this.vars, ans: this.ans, preAns: this.preAns, mats: this.mats, vcts: this.vcts,
-      stats: this.stats(), random: this.random, C: this.C, wiz: { consts: this.consts, ...this.extra() }, budget: { left: this.maxWork },
+      stats: this.stats(), random: this.random, C: this.C, wiz: { consts: this.consts, ...this.extra() }, budget: budget(this.maxWork, this.pool),
     }
   }
   /** Functions and spreadsheet cells, where the model has them. */
@@ -209,6 +210,7 @@ export abstract class Wiz {
   }
 
   press(key: KeyId): void {
+    this.pool = newPool(this.maxWork)
     this.within(() => {
       if (key === 'ON') return this.powerOn()
       if (!this.on) return

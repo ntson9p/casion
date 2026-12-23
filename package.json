@@ -2,7 +2,7 @@
   "name": "casion",
   "private": true,
   "version": "0.1.0",
-  "description": "A web scientific calculator that behaves like the fx-570VN PLUS (2nd edition), usable by people and by AI agents over MCP",
+  "description": "A web scientific calculator that behaves like the fx-570VN PLUS, fx-580VN X and fx-880BTG, usable by people and by AI agents over MCP",
   "type": "module",
   "engines": {
     "node": ">=22"

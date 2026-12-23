@@ -7,7 +7,7 @@ import * as X from './exact.ts'
 import { CalcError, type ErrorKind, type ErrorPos } from './errors.ts'
 import { Editor, cloneRow, size, type Cursor } from './editor.ts'
 import { parseLine, varsIn, type Stmt } from './parser.ts'
-import { baseText, evalBase, evalTop, evaluate, solve, type Base, type Ctx, type Mode, type Pair } from './eval.ts'
+import { baseText, budget, evalBase, evalTop, evaluate, solve, type Base, type Ctx, type Mode, type Pair } from './eval.ts'
 import { STAT_TYPES, Stats, binomial, inverseNormal, normalCd, normalPd, poisson, type StatType } from './stats.ts'
 import { cubic, inequality, linear, quadratic, ratio, type Rel, type Root } from './solve.ts'
 import { dmsRow, engRow, engStart, factorRow, firstView, numberRow, realViews, viewsOf, type Format, type View } from './format.ts'
@@ -121,11 +121,11 @@ export class Machine {
   ui: Ui
   on = true
   private rng: number
-  private maxWork: number
+  private maxWork?: number
 
   constructor(opt: MachineOptions = {}) {
     this.rng = (opt.seed ?? 1) >>> 0
-    this.maxWork = opt.maxWork ?? 20000
+    this.maxWork = opt.maxWork
     this.ui = new CalcUi(this)
   }
 
@@ -152,7 +152,7 @@ export class Machine {
     return {
       mode: this.mode, angle: this.set.angle, digits: this.set.digits, base: this.base, vars: this.vars, ans: this.ans, preAns: this.preAns, mats: this.mats, vcts: this.vcts,
       stats: this.stat && new Stats(this.stat.type, this.stat.rows.map(({ x, y, f }) => ({ x: x.d, y: y.d, f: f.d }))),
-      random: this.random, C: R.D15, budget: { left: this.maxWork },
+      random: this.random, C: R.D15, budget: budget(this.maxWork),
     }
   }
 

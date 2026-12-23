@@ -31,9 +31,24 @@ export interface Ctx {
   C: DClass
   /** The newer models: 32-bit binary, lower-case variables, and fewer limits on where functions may be used. */
   wiz?: WizCtx
-  /** Remaining function evaluations before the calculator gives up. */
-  budget: { left: number }
+  /** What remains before the calculator gives up. */
+  budget: Budget
 }
+
+/** Time for calculating, in units of about one sine to 15 digits. */
+export interface Pool {
+  work: number
+}
+interface Budget {
+  /** Evaluations of the function under Σ, Π, ∫ or d/dx. */
+  left: number
+  /** Shared by everything one key press sets off, such as a whole table. */
+  pool: Pool
+}
+/** Counted rather than timed, so that the same keys always give the same result. The default stops after a few seconds. */
+const EVALUATIONS = 20000
+export const newPool = (evaluations = EVALUATIONS): Pool => ({ work: evaluations * 2 })
+export const budget = (evaluations = EVALUATIONS, pool = newPool(evaluations)): Budget => ({ left: evaluations, pool })
 
 export interface WizCtx {
   /** Scientific constants by token id. */
@@ -407,10 +422,32 @@ function defined(name: 'f' | 'g', x: Real, c: Ctx): Value {
   const f = w.fns?.[name]
   if (!f) throw new CalcError('Not Defined')
   if ((w.depth ?? 0) > 8) throw new CalcError('Circular ERROR')
+  spend(f, c)
   return evaluate(f, { ...c, vars: { ...c.vars, x }, wiz: { ...w, depth: (w.depth ?? 0) + 1 } })
 }
 
 // ---------------------------------------------------------------- calculus
+
+const CALCULUS = ['Σ(', 'Π(', '∫(', 'd/dx(']
+const WORK = new WeakMap<Ast, number>()
+/** What evaluating an expression once costs: functions and powers count, the rest is quick. */
+function workOf(a: Ast): number {
+  const known = WORK.get(a)
+  if (known !== undefined) return known
+  const sum = (list: Ast[]) => list.reduce((s, x) => s + workOf(x), 0)
+  let w = 0.05
+  if (a.n === 'neg' || a.n === 'post') w += workOf(a.a)
+  else if (a.n === 'dms') w += sum(a.p)
+  else if (a.n === 'bin') w += (a.op === 'pow' || a.op === 'root' ? 1 : 0) + workOf(a.a) + workOf(a.b)
+  // What is under another Σ or ∫ is counted there.
+  else if (a.n === 'fn') w += CALCULUS.includes(a.id) ? sum(a.args.slice(1)) : 1 + sum(a.args)
+  WORK.set(a, w)
+  return w
+}
+function spend(a: Ast, c: Ctx) {
+  c.budget.pool.work -= workOf(a) * (c.C === R.D15 ? 1 : c.C === R.D23 ? 2 : 3)
+  if (c.budget.pool.work < 0) throw new CalcError('Time Out')
+}
 
 /** f as a function of X. */
 export function fnOf(f: Ast, c: Ctx, name: VarName = xName(c)): (x: Real) => Real {
@@ -418,6 +455,7 @@ export function fnOf(f: Ast, c: Ctx, name: VarName = xName(c)): (x: Real) => Rea
   const k: Ctx = { ...c, vars }
   return (x) => {
     if (--c.budget.left < 0) throw new CalcError('Time Out')
+    spend(f, c)
     vars[name] = x
     return real(evaluate(f, k))
   }
@@ -495,14 +533,14 @@ function integral(fa: Ast, a: Real, b: Real, tol: number, c: Ctx): Real {
     const w = Math.abs(h.toNumber())
     return { p, q, v: k.times(h), err: k.minus(g).abs().toNumber() * w, abs: s * w }
   }
+  const started = { left: c.budget.left, work: c.budget.pool.work }
   const parts = [rule(lo, hi)]
-  const started = c.budget.left
   for (;;) {
     const err = parts.reduce((s, x) => s + x.err, 0)
     const size = parts.reduce((s, x) => s + x.abs, 0)
-    const used = started - c.budget.left
+    const used = started.left - c.budget.left
     // Aim well beyond the requested tolerance, but settle for it once enough work is done.
-    if (err <= 1e-11 * size || err === 0 || (used > 2500 && err <= tol)) {
+    if (err <= 1e-11 * size || err === 0 || ((used > 2500 || started.work - c.budget.pool.work > 20000) && err <= tol)) {
       const v = parts.reduce((s, x) => s.plus(x.v), new R.D34(0) as Decimal)
       if (v.abs().lte(size * 1e-14)) return R.int(0)
       return snap(short(v), 3e-13)

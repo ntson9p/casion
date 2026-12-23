@@ -81,6 +81,19 @@ group('typed maths', () => {
     expect(calc(start('580'), text).replace(/; |\n/g, ',')).toBe(a)
     expect(calc(start('880'), text).replace(/; |\n/g, ',')).toBe(b)
   })
+  it('gives up on very long calculations, also when there are many of them in a table', () => {
+    for (const id of MODEL_IDS) {
+      expect(calc(start(id), 'sum(x^3,1,2000)'), id).toBe('4.004001×10^12')
+      expect(calc(start(id), 'sum(x,1,30000)'), id).toBe('Time Out')
+      // Fewer terms, but more to do for each of them.
+      expect(calc(start(id), 'sum(abs(abs(abs(abs(abs(abs(x)))))),1,15000)'), id).toBe('Time Out')
+    }
+    const m = start('580', 'MENU 8')
+    calc(m, 'sum(abs(abs(x)),1,2000)')
+    calc(m, '1')
+    m.type(parseKeys('1 = 20 = 1 = =', modelOf(m).keys))
+    expect(readScreen(m).error).toBe('Time Out')
+  }, 60000)
   it('gives the same values on one line', () => {
     for (const id of ['580', '880'] as const) {
       for (const t of ['1/2+1/3', '(1+2)/(3+4)', '2^(1+2)', 'root(3,8)+cbrt(27)', 'sqrt(x^2+9)', 'integral(x^2,0,3)', 'derivative(x^3,2)', 'sum(x,1,10)', 'log(2,8)', '|3-5|', 'e^2', '2^-3', '6/2e3', '3e2^2', '1.5e3', '2^3', 'exp(1)+5*10^2']) {

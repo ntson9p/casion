@@ -1,6 +1,7 @@
 # Research
 
-Findings gathered before writing code (December 2026), and the decisions that followed.
+Findings gathered in December 2026, and the decisions that followed. Section 1 was written before the first
+code; section 1b when the two newer models were added.
 
 ## 1. The model
 
@@ -23,8 +24,29 @@ Findings gathered before writing code (December 2026), and the decisions that fo
   multiplication (`6/2(1+2)` is `6/(2(1+2))`), input range of every function, the limits of the exact
   root form, recurring-decimal rules, the 99-byte input limit and all error types.
 
-**Decision:** this model. The engine will keep model facts (keys, menus,
-limits) in data, separate from the maths, so another model can be added later.
+**Decision:** this model first, with model facts (keys, menus, limits) kept in data, separate from the
+maths, so that other models can be added.
+
+## 1b. The two newer models
+
+| | fx-580VN X | fx-880BTG |
+|---|---|---|
+| Screen | 192 x 63 dots | 192 x 63 dots |
+| Languages of the menus | English, Vietnamese | English, Vietnamese |
+| Constants | 47, CODATA 2014 | 47, CODATA 2018 |
+| Statistics rows (with y or frequency, with both) | 160 (80, 53) | 160 (80, 53) |
+| Choosing from a menu | number and letter keys | arrows and OK |
+| Verify | an app | a switch in Tools |
+| Solver | `SHIFT` `CALC` | in the Equation app |
+
+- They share most of their behaviour with each other and little of it with the fx-570VN PLUS. So the maths is
+  shared by all three, and the screens, menus and input are written once for the two newer models
+  (`packages/engine/src/wiz`), with one file for what only each of them has (`m580.ts`, `m880.ts`).
+- The older model was left as it was, so everything tested on it before still holds.
+- The guides' pictures were measured to place text and lines on the screen. The lettering itself is not
+  copied: it is drawn for this project or made from openly licensed fonts.
+- The QR codes of the real fx-880BTG lead to a CASIO website. Ours hold the calculation as plain text.
+- A newer fx-880BTG PLUS exists. It is not covered.
 
 ## 2. How to build the calculator core
 

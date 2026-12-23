@@ -10,7 +10,7 @@
 | `stdio.js` | The MCP server for apps that start it themselves |
 
 There is no database, no account and nothing to configure. A typical MCP request took 2 to 5 ms of CPU
-time when measured; the heaviest sums and integrals took up to about 2 seconds.
+time when measured; the heaviest sums took up to about 5 seconds before the calculator gave up.
 
 ## Cloudflare Workers
 
