@@ -47,6 +47,7 @@ export class Fx580 extends Wiz {
   readonly model = 'fx-580VN X' as const
   readonly numbered = true
   readonly consts = CONSTS
+  readonly lists = [[['OPTN'], 'optn'], [['SHIFT', '7'], 'const'], [['SHIFT', '8'], 'conv']] as const satisfies [KeyId[], string][]
   /** The key pressed last, to tell letters apart in menus. */
   private key?: KeyId
   dist: DistValues = distDefaults()
@@ -80,7 +81,7 @@ export class Fx580 extends Wiz {
 
   // -------------------------------------------------------------- keys
 
-  protected action(key: KeyId): string | undefined {
+  action(key: KeyId): string | undefined {
     const { mod } = this
     this.key = key
     if (key === 'SHIFT' || key === 'ALPHA') {
@@ -113,6 +114,9 @@ export class Fx580 extends Wiz {
     while (i >= 0 && typeof row[i] === 'string' && /^(\d|h[A-F])$/.test(row[i] as string)) i--
     return row[i] === 'base-h'
   }
+  override letterKey(l: string): KeyId {
+    return (Object.keys(VAR_KEYS_580) as KeyId[]).find((k) => VAR_KEYS_580[k] === l) ?? (l as KeyId)
+  }
   override menuKey(a: string): string | undefined {
     const d = /^T:(\d)$/.exec(a)
     if (d) return d[1]
@@ -142,7 +146,7 @@ export class Fx580 extends Wiz {
     return false
   }
   private put = (id: string) => () => this.ui.act(`T:${id}`)
-  private item = (id: string, text: string): Item => ({ text, go: this.put(id) })
+  private item = (id: string, text: string): Item => ({ text, id: `T:${id}`, go: this.put(id) })
   private sub = (text: string, spec: () => MenuSpec): Item => ({ text, more: true, go: () => this.openMenu(spec()) })
 
   // -------------------------------------------------------------- settings
@@ -534,6 +538,9 @@ export class TableUi implements Ui {
     this.eds.f.load(m.fns.f)
     this.eds.g.load(m.fns.g)
   }
+  get ed() {
+    return this.eds[this.i]
+  }
   private home = () => {
     this.i = 'f'
     this.eds.f.end()
@@ -541,8 +548,7 @@ export class TableUi implements Ui {
     this.m.ui = this
   }
   act(a: string) {
-    const { m } = this
-    const ed = this.eds[this.i]
+    const { m, ed } = this
     if (a === 'ac') {
       if (ed.empty && this.i === 'g') this.i = 'f'
       else ed.clear()

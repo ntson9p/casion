@@ -2,6 +2,7 @@
 import { CONSTANTS, CONVERSIONS } from './constants.ts'
 import { CalcError } from './errors.ts'
 import { isTpl } from './editor.ts'
+import { SCI_CONSTANTS, UNIT_LIST } from './science.ts'
 import { TOK, TPL, tok, type KeyId, type Row, type TplKind } from './tokens.ts'
 
 export class TextError extends Error {
@@ -32,19 +33,53 @@ const CHARS: Record<string, string> = {
   '+': '+', '-': '-', '−': '-', '–': '-', '*': '*', '×': '*', '·': '*', '⋅': '*', '/': '/', '÷': '/', '•': '•', ')': ')', ',': ',', ';': ',', '=': '=', ':': ':', '!': '!', '%': '%', '∠': '∠',
   π: 'π', '²': '²', '³': '³', '⁻': '', 'ʳ': 'rad', 'ᵍ': 'gra', '°': 'dms', '′': 'dms', '″': 'dms', "'": 'dms', '"': 'dms', '’': 'dms', '”': 'dms',
 }
-const NAMES = [...Object.keys(FN), ...Object.keys(TEMPLATES), ...Object.keys(WORDS), 'log', 'log10', 'log2', 'npr', 'ncr', 'const', 'convert'].sort((a, b) => b.length - a.length)
+const OTHER = ['log', 'log10', 'log2', 'npr', 'ncr', 'const', 'convert']
+
+/** What can be written for a calculator. */
+interface Language {
+  fn: Record<string, string>
+  words: Record<string, string>
+  names: string[]
+  variables: RegExp
+  letters: string
+}
+const language = (fn: Language['fn'], words: Language['words'], variables: RegExp, letters: string): Language => ({
+  fn, words, variables, letters, names: [...new Set([...Object.keys(fn), ...Object.keys(TEMPLATES), ...Object.keys(words), ...OTHER])].sort((a, b) => b.length - a.length),
+})
+const CLASSIC = language(FN, WORDS, /[A-FXYM]/, 'capitals A B C D E F X Y M')
+/** The fx-580VN X and fx-880BTG have the variables x y z, four matrices and a few more functions. */
+const NEW_FN: Record<string, string> = {
+  ...FN, arg: 'Arg(', det: 'Det(', rep: 'ReP(', re: 'ReP(', real: 'ReP(', imp: 'ImP(', im: 'ImP(', imag: 'ImP(', identity: 'Identity(', angle: 'Angle(', unitv: 'UnitV(', unit: 'UnitV(', atwt: 'AtWt',
+}
+const NEW_WORDS: Record<string, string> = {
+  ...WORDS, x: 'vx', y: 'vy', z: 'vz', m: 'vM', matd: 'MatD', matans: 'MatAns', vctd: 'VctD', vctans: 'VctAns',
+  milli: 'eng:m', micro: 'eng:μ', nano: 'eng:n', pico: 'eng:p', femto: 'eng:f', kilo: 'eng:k', mega: 'eng:M', giga: 'eng:G', tera: 'eng:T', peta: 'eng:P', exa: 'eng:E',
+}
+const NEW = language(NEW_FN, NEW_WORDS, /[A-FM]/, 'letters A B C D E F M x y z')
+const NEW_880 = language({ ...NEW_FN, f: 'f(', g: 'g(' }, NEW_WORDS, /[A-FM]/, NEW.letters)
+const SHEET = language({ ...NEW_880.fn, min: 'S:Min(', max: 'S:Max(', mean: 'S:Mean(', average: 'S:Mean(', sum: 'S:Sum(' }, NEW_WORDS, /[A-EM]/, 'cells A1 to E45 and the letters M x y z')
+const LATER_NAMES: Record<string, string> = { c: 'K_c0', mu: 'K_u', gn: 'K_g', e: 'K_qe', F: 'K_Fc' }
+const RELATIONS: Record<string, string> = { '>=': '≥', '=>': '≥', '<=': '≤', '=<': '≤', '<>': '≠', '≥': '≥', '≤': '≤', '≠': '≠', '>': '>', '<': '<' }
 
 export interface TextOptions {
   baseN?: boolean
+  /** Read for one of the newer models. */
+  wiz?: 'fx-580VN X' | 'fx-880BTG'
+  /** Read for a spreadsheet cell. */
+  sheet?: boolean
+  /** Statistics results that can be typed, such as x̄. */
+  stats?: string[]
 }
 
 class Reader {
   s: string
   i = 0
   opt: TextOptions
+  lang: Language
   constructor(s: string, opt: TextOptions) {
     this.s = s
     this.opt = opt
+    this.lang = !opt.wiz ? CLASSIC : opt.sheet ? SHEET : opt.wiz === 'fx-880BTG' ? NEW_880 : NEW
   }
   fail(msg: string, at = this.i): never {
     throw new TextError(msg, at)
@@ -92,6 +127,7 @@ class Reader {
   item(out: Row): void {
     const { s } = this
     const at = this.i
+    const c0 = s[at]
     if (this.opt.baseN) return this.baseItem(out)
     // Numbers, with 1.2e-3 and recurring decimals such as 0.(3).
     const num = this.eat(/\d+(?:\.\d*)?|\.\d+/)
@@ -111,13 +147,28 @@ class Reader {
     if (this.eat(/÷R|\/\/R/)) return void out.push('÷R')
     if (this.eat(/√/)) return void out.push({ t: 'sqrt', s: [this.unit()] })
     if (this.eat(/³√|∛/)) return void out.push({ t: 'cbrt', s: [this.unit()] })
-    for (const [i, c] of CONVERSIONS.entries()) {
+    const { wiz } = this.opt
+    for (const [i, c] of (wiz ? UNIT_LIST : CONVERSIONS).entries()) {
       for (const arrow of ['▸', '->', '→']) {
         const t = `${c.from}${arrow}${c.to}`
         if (s.startsWith(t, at) && !/[a-z]/i.test(s[at + t.length] ?? '')) {
           this.i += t.length
-          return void out.push(`conv${i + 1}`)
+          return void out.push(wiz ? UNIT_LIST[i].id : `conv${i + 1}`)
         }
+      }
+    }
+    if (wiz) {
+      const rel = this.eat(/>=|=>|<=|=<|<>|[≥≤≠><]/)
+      if (rel) return void out.push(RELATIONS[rel[0]])
+      if (this.opt.sheet && (c0 === '$' || c0 === ':')) {
+        this.i++
+        return void out.push(c0 === ':' ? '..' : '$')
+      }
+      // The longest name first: Σx²y before Σx².
+      const stat = (this.opt.stats ?? []).filter((t) => s.startsWith(t.slice(2), at) && !/[A-Za-z(²]/.test(s[at + t.length - 2] ?? '')).sort((a, b) => b.length - a.length)[0]
+      if (stat && !(stat.length === 3 && out.length && !/[+\-*/(,\s]/.test(s[at - 1]))) {
+        this.i += stat.length - 2
+        return void out.push(stat)
       }
     }
     if (this.eat(/▸r∠θ/)) return void out.push('▸r∠θ')
@@ -159,18 +210,19 @@ class Reader {
 
   /** Names of functions, constants and variables. */
   word(out: Row, at: number): boolean {
-    const { s } = this
-    const con = CONSTANTS.findIndex((c) => c.t.length > 1 && s.startsWith(c.t, at) && !/[A-Za-z0-9]/.test(s[at + c.t.length] ?? ''))
+    const { s, lang } = this
+    const constants: { t: string; id?: string }[] = this.opt.wiz ? SCI_CONSTANTS : CONSTANTS
+    const con = constants.findIndex((c) => c.t.length > 1 && s.startsWith(c.t, at) && !/[A-Za-z0-9]/.test(s[at + c.t.length] ?? ''))
     if (con >= 0) {
-      this.i += CONSTANTS[con].t.length
-      out.push(`const${con + 1}`)
+      this.i += constants[con].t.length
+      out.push(constants[con].id ?? `const${con + 1}`)
       return true
     }
     const low = s.slice(at).toLowerCase()
-    for (const n of NAMES) {
-      const exactCase = n.length === 1 && /[PQR]/.test(n)
+    for (const n of lang.names) {
+      const exactCase = n.length === 1 && /[PQRfg]/.test(n)
       if (!(exactCase ? s.startsWith(n, at) && s[at + 1] === '(' : low.startsWith(n.toLowerCase()))) continue
-      const isWord = n in WORDS
+      const isWord = n in lang.words
       const end = at + n.length
       const open = /^\s*\(/.exec(s.slice(end))
       if (!isWord && !open) {
@@ -181,7 +233,7 @@ class Reader {
       }
       this.i = end
       if (isWord) {
-        out.push(WORDS[n])
+        out.push(lang.words[n])
         return true
       }
       this.i += open![0].length
@@ -198,18 +250,26 @@ class Reader {
       out.push('i')
       return true
     }
-    if (/[A-FXYM]/.test(s[at])) {
+    if (lang.variables.test(s[at])) {
       this.i++
       out.push(`v${s[at]}`)
       return true
     }
-    if (/[a-df]/.test(s[at])) this.fail(`Unknown name "${/^[A-Za-z]+/.exec(s.slice(at))![0]}". Variables are the capitals A B C D E F X Y M`)
+    if (/[a-df]/.test(s[at])) this.fail(`Unknown name "${/^[A-Za-z]+/.exec(s.slice(at))![0]}". Variables are the ${lang.letters}`)
     return false
   }
 
   call(name: string, out: Row, at: number): boolean {
     if (name === 'const') {
       const m = this.eat(/\s*([^)]+?)\s*\)/)
+      if (this.opt.wiz) {
+        const t = m?.[1] ?? ''
+        const near = SCI_CONSTANTS.filter((c) => c.t.toLowerCase() === t.toLowerCase())
+        const id = SCI_CONSTANTS.find((c) => c.t === t)?.id ?? LATER_NAMES[t] ?? (near.length === 1 ? near[0].id : undefined)
+        if (!id) this.fail('Unknown constant', at)
+        out.push(id!)
+        return true
+      }
       const like = CONSTANTS.filter((c) => c.t.toLowerCase() === m?.[1].toLowerCase())
       const exact = CONSTANTS.find((c) => c.t === m?.[1]) ?? (like.length === 1 ? like[0] : undefined)
       const i = m && /^\d+$/.test(m[1]) ? Number(m[1]) - 1 : exact ? CONSTANTS.indexOf(exact) : -1
@@ -233,14 +293,17 @@ class Reader {
       if (name === 'log2') out.push({ t: 'logb', s: [['2'], a[0]] })
       else if (a.length === 2) out.push({ t: 'logb', s: [a[0], a[1]] })
       else out.push('log(', ...a[0], ')')
-    } else if (TEMPLATES[name]) {
+    } else if (name === 'atwt') {
+      need(1)
+      out.push('AtWt', ...a[0])
+    } else if (TEMPLATES[name] && !(this.lang.fn[name] && a.length < TEMPLATES[name][1])) {
       const [t, n] = TEMPLATES[name]
       need(n)
       out.push({ t, s: a })
     } else {
-      const id = FN[name]
-      const two = ['GCD(', 'LCM(', 'RanInt#(', 'Pol(', 'Rec('].includes(id)
-      need(two ? 2 : 1)
+      const id = this.lang.fn[name]
+      if (id.startsWith('S:')) need(1, 20)
+      else need(['GCD(', 'LCM(', 'RanInt#(', 'Pol(', 'Rec(', 'Angle('].includes(id) ? 2 : 1)
       out.push(id, ...a.flatMap((r, i) => (i ? [',', ...r] : r)), ')')
     }
     return true

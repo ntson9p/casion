@@ -43,6 +43,7 @@ export class Fx880 extends Wiz {
   readonly model = 'fx-880BTG' as const
   readonly numbered = false
   readonly consts = CONSTS
+  readonly lists = [[['CATALOG'], 'catalog'], [['FUNC'], 'func']] as const satisfies [KeyId[], string][]
   dist: DistValues = distDefaults()
   /** Values of x in the list of a distribution. */
   distXs: Real[] = []
@@ -90,7 +91,7 @@ export class Fx880 extends Wiz {
     for (const k of ['f', 'g'] as const) if (this.fns[k].length) fns[k] = parseLine(this.fns[k])[0].ast
     return { fns, cell: (ref) => this.sheet.read(ref), range: (a, b) => this.sheet.range(a, b) }
   }
-  protected override allowed(id: string): boolean {
+  override allowed(id: string): boolean {
     const { app, ui } = this
     if (id === '=' || TOK[id]?.c === 'rel') return this.verifying() || (id === '=' && (app === 'Spreadsheet' || ui instanceof SolverUi))
     if (id === 'i' && app === 'Equation') return this.set.verify && this.set.eqComplex
@@ -108,7 +109,7 @@ export class Fx880 extends Wiz {
 
   // -------------------------------------------------------------- keys
 
-  protected action(key: KeyId): string | undefined {
+  action(key: KeyId): string | undefined {
     const shift = this.mod === 'S'
     if (key === 'SHIFT') {
       this.mod = shift ? '' : 'S'
@@ -146,8 +147,10 @@ export class Fx880 extends Wiz {
     if (rows.length) this.openMenu({ rows, ...more })
   }
   private sub = (text: string, spec: () => MenuSpec): Item => ({ text, more: true, go: () => this.openMenu(spec()) })
-  private put = (id: string) => () => this.ui.act(/^L:|^x10$/.test(id) ? id : `T:${id}`)
-  private item = (id: string, text: string): Item => ({ text, go: this.put(id) })
+  private item = (id: string, text: string): Item => {
+    const a = /^L:/.test(id) ? id : `T:${id}`
+    return { text, id: a, go: () => this.ui.act(a) }
+  }
   private cat = (text: string, ...items: [string, string][]): Item => this.sub(text, () => ({ rows: one(items.map(([id, t]) => this.item(id, t))) }))
   /** Run something for a screen with an input line; errors come back to that screen. */
   attemptIn(ui: Ui, ed: Editor | undefined, f: () => void) {
