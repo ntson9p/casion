@@ -1,6 +1,6 @@
 /** The calculator shown inside a chat (MCP App). It continues from the agent's calculator and reports back what the user does. */
 import { App } from '@modelcontextprotocol/ext-apps'
-import { MAX_KEYS, Machine, Session, describe } from '@casion/engine'
+import { MAX_KEYS, Session, readScreen } from '@casion/engine'
 import { Calculator } from './calculator.ts'
 import { keysForEvent } from './keyboard.ts'
 
@@ -18,8 +18,7 @@ function open(id: unknown): boolean {
   } catch {
     return false
   }
-  calc.machine = session.machine as Machine
-  calc.refresh()
+  calc.use(session.machine)
   return true
 }
 
@@ -29,7 +28,7 @@ function report() {
   clearTimeout(timer)
   timer = setTimeout(() => {
     if (session.keys.length > MAX_KEYS) return
-    const screen = describe(session.machine.display())
+    const screen = readScreen(session.machine)
     const can = app.getHostCapabilities()
     if (can?.updateModelContext) {
       void app.updateModelContext({

@@ -4,11 +4,10 @@ import '@fontsource/be-vietnam-pro/vietnamese-500.css'
 import '@fontsource/be-vietnam-pro/vietnamese-700.css'
 import './calculator.css'
 import './page.css'
-import { CalcError, TextError, keysFor, readText, restoreMemory, saveMemory, toLinear, type KeyId, type Row } from '@casion/engine'
+import { CalcError, MODELS, MODEL_IDS, TextError, keysForText, makeRoom, modelOf, restoreMemory, saveMemory, type KeyId, type ModelId } from '@casion/engine'
 import { Calculator } from './calculator.ts'
 import { keysForEvent } from './keyboard.ts'
 import { legend } from './legend.ts'
-import { KEYS } from '@casion/engine'
 import { TEXT, type Lang } from './i18n.ts'
 
 const store = {
@@ -30,9 +29,22 @@ const store = {
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
 
 let lang: Lang = store.get('lang') === 'vi' || (!store.get('lang') && navigator.language.startsWith('vi')) ? 'vi' : 'en'
-const machine = restoreMemory(store.get('memory'), { seed: crypto.getRandomValues(new Uint32Array(1))[0] })
-const calc = new Calculator($('#calc'), { machine, screenLabel: TEXT[lang].screen })
-const save = () => store.set('memory', saveMemory(machine))
+/** Each model keeps its own memory. The first one was there before the others and has no number in its name. */
+const slot = (id: ModelId) => (id === '570' ? 'memory' : `memory.${id}`)
+const recall = (id: ModelId) => restoreMemory(store.get(slot(id)), id, { seed: crypto.getRandomValues(new Uint32Array(1))[0] })
+const chosen = MODEL_IDS.find((id) => id === store.get('model')) ?? '570'
+const calc = new Calculator($('#calc'), { machine: recall(chosen), screenLabel: TEXT[lang].screen, modelLabel: TEXT[lang].model, onModel: change })
+const save = () => store.set(slot(modelOf(calc.machine).id), saveMemory(calc.machine))
+function change(id: ModelId) {
+  save()
+  run++
+  store.set('model', id)
+  calc.use(recall(id))
+  strip.hidden = true
+  note.textContent = TEXT[lang].typeHint
+  note.className = ''
+  words()
+}
 addEventListener('pagehide', save)
 document.addEventListener('visibilitychange', () => document.hidden && save())
 
@@ -45,38 +57,39 @@ const strip = $('#expr-keys')
 /** Label for a key in the strip: the legend it stands for after SHIFT or ALPHA. */
 function strips(keys: KeyId[]): string {
   let mod = ''
+  const { id: model, keys: all } = modelOf(calc.machine)
   return keys
     .map((id) => {
-      const k = KEYS.find((x) => x.id === id)!
+      const k = all.find((x) => x.id === id)!
       const cls = mod ? ` class="${mod}"` : ''
       const text = mod === 's' ? k.shift : mod === 'a' ? k.alpha : k.label
       mod = id === 'SHIFT' ? 's' : id === 'ALPHA' ? 'a' : ''
-      return id === 'SHIFT' ? '<kbd class="s">SHIFT</kbd>' : id === 'ALPHA' ? '<kbd class="a">ALPHA</kbd>' : `<kbd${cls}><span>${legend(text ?? k.label)}</span></kbd>`
+      return id === 'SHIFT' ? `<kbd class="s">${model === '880' ? legend('↑') : 'SHIFT'}</kbd>` : id === 'ALPHA' ? '<kbd class="a">ALPHA</kbd>' : `<kbd${cls}><span>${legend(text ?? k.label)}</span></kbd>`
     })
     .join('')
 }
 let run = 0
 async function typeMaths(text: string) {
   const mine = ++run
+  const say = (t: string, bad = true) => {
+    note.textContent = t
+    note.className = bad ? 'bad' : ''
+  }
+  if (!makeRoom(calc.machine, (k) => calc.press(k))) return say(TEXT[lang].typeNowhere)
   let keys: KeyId[]
   try {
-    let row: Row = readText(text, { baseN: machine.mode === 'BASE-N' })
-    if (!machine.mathIn) row = toLinear(row)
-    keys = keysFor(row)
+    keys = keysForText(calc.machine, text)
   } catch (e) {
     if (!(e instanceof TextError || e instanceof CalcError)) throw e
-    note.textContent = `${TEXT[lang].typeError}: ${e.message}`
-    note.className = 'bad'
-    return
+    return say(`${TEXT[lang].typeError}: ${e.message}`)
   }
-  note.textContent = TEXT[lang].typeHint
-  note.className = ''
-  strip.innerHTML = strips([...keys, '='])
+  say(TEXT[lang].typeHint, false)
+  keys.push(modelOf(calc.machine).id === '880' ? 'EXE' : '=')
+  strip.innerHTML = strips(keys)
   strip.hidden = false
-  calc.press('AC')
   const marks = [...strip.children]
   const slow = !matchMedia('(prefers-reduced-motion: reduce)').matches && keys.length < 40
-  for (const [i, k] of [...keys, '=' as const].entries()) {
+  for (const [i, k] of keys.entries()) {
     if (slow) await new Promise((r) => setTimeout(r, 90))
     if (mine !== run) return
     marks[i].classList.add('done')
@@ -90,12 +103,14 @@ $('#type').addEventListener('submit', (e) => {
 
 // ---------------------------------------------------------------- keyboard, copy, paste
 
-const typing = () => document.activeElement instanceof HTMLInputElement
+const typing = () => document.activeElement?.matches('input, select')
 addEventListener('keydown', (e) => {
+  // After choosing a model, the next digit already goes to the calculator.
+  if (document.activeElement?.matches('.calc select') && /^[^a-z ]$/i.test(e.key)) (document.activeElement as HTMLElement).blur()
   if (typing()) return
   const onButton = document.activeElement?.matches('button, a, summary')
   if (onButton && (e.key === 'Enter' || e.key === ' ')) return
-  const keys = keysForEvent(e, machine)
+  const keys = keysForEvent(e, calc.machine)
   if (!keys) return
   e.preventDefault()
   run++
@@ -123,14 +138,22 @@ function words() {
   const t = TEXT[lang]
   document.documentElement.lang = lang
   document.title = t.title
-  for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.textContent = t[el.dataset.t as Exclude<keyof typeof t, 'names'>]
+  for (const el of document.querySelectorAll<HTMLElement>('[data-t]')) el.textContent = t[el.dataset.t as Exclude<keyof typeof t, 'names' | 'modelList'>].replaceAll('fx-', 'fx\u2060-\u2060')
   const n = t.names
-  $('#shortcuts').innerHTML = ([
-    ['0–9 + - * / ( ) .', n.digits], ['Enter', n.enter], ['Backspace', n.del], ['Esc', n.ac], ['←  ↑  →  ↓', n.arrows], ['[  ]', n.shift], ['s  c  t', n.fn], ['g  l  r', n.logs], ['^  q  f', n.pow], ['p  e  a', n.consts], ['A–F  X  Y  M', n.vars], ['d  n', n.sd], ['m  u  w', n.mode], ['Ctrl+V  Ctrl+C', n.paste],
-  ] as const).map(([k, v]) => `<tr><td>${k.split(/  +/).map((x) => `<kbd>${x}</kbd>`).join(' ')}</td><td>${v}</td></tr>`).join('')
+  const { id } = modelOf(calc.machine)
+  const own: [string, string][] = id === '570'
+    ? [['A–F  X  Y  M', n.vars], ['d  n', n.sd], ['m  u  w', n.mode]]
+    : id === '580'
+      ? [['A–F  x  y  z  M', n.vars], ['d  n', n.sd], ['m  u  w  k', n.menu]]
+      : [['A–F  x  y  z', n.vars], ['d  n', n.format], ['m  u  b  k', n.home], ['h  v', n.lists], ['PgUp  PgDn', n.page]]
+  $('#shortcuts').innerHTML = [
+    ['0–9 + - * / ( ) .', n.digits], ['Enter', id === '880' ? 'EXE' : n.enter], ['Backspace', n.del], ['Esc', n.ac], ['←  ↑  →  ↓', n.arrows], [id === '880' ? '[' : '[  ]', id === '880' ? 'SHIFT' : n.shift], ['s  c  t', n.fn], ['g  l  r', n.logs], ['^  q  f', n.pow], ['p  e  a', n.consts], ...own, ['Ctrl+V  Ctrl+C', n.paste],
+  ].map(([k, v]) => `<tr><td>${k.split(/  +/).map((x) => `<kbd>${x}</kbd>`).join(' ')}</td><td>${v}</td></tr>`).join('')
+  $('#shortcuts-more').textContent = id === '880' ? t.onlyMenus : ''
+  $('#models').innerHTML = MODEL_IDS.map((m) => `<tr><td>${MODELS[m].name}</td><td>${t.modelList[m]}</td></tr>`).join('')
   $('#agent-text').textContent = !agentUrl ? t.agentsOff : /^(localhost|127\.|\[::1\])/.test(location.hostname) ? t.agentsLocal : t.agentsOn
   $('#agent-code').textContent = agentUrl || RUN
-  calc.el.querySelector('canvas')!.setAttribute('aria-label', t.screen)
+  calc.name(t.screen, t.model)
 }
 $('#lang').addEventListener('click', () => {
   lang = lang === 'en' ? 'vi' : 'en'

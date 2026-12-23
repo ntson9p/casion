@@ -149,7 +149,7 @@ function narrow(text: string, room: number): Box {
     const out: Box = { w: 0, h: LINE.small, mid: AXIS.small, d: [] }
     for (const c of compose(text)) {
       if (c === ' ') {
-        out.w += tight ? 2 : 3
+        out.w += 3
         continue
       }
       const { d } = little(c, 'small')
@@ -722,10 +722,13 @@ class Painter {
         const pic = appIcon(it.app, this.big)
         c.put(pic, x + Math.floor((w - pic.w) / 2), y + 2)
         const t = narrow(it.name, w)
-        c.put(t, x + Math.max(0, Math.floor((w + 1 - t.w) / 2)), y + 20, 1, [x, 0, x + 63, WIZ_H])
+        // The longest names reach a little into the gaps beside them.
+        const at = Math.max(1, Math.min(x + Math.floor((w + 1 - t.w) / 2), 189 - t.w))
+        c.put(t, at, y + 20)
         if (i === s.cur) {
-          c.invert(x, y, x + w, y + h)
-          for (const [a, b] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) c.set(x + a, y + b, 0)
+          const [l, r] = [Math.min(x, at - 1), Math.max(x + w, at + t.w)]
+          c.invert(l, y, r, y + h)
+          for (const [a, b] of [[l, y], [r - 1, y], [l, y + h - 1], [r - 1, y + h - 1]]) c.set(a, b, 0)
         }
       })
       this.scrollBar(s.scroll)

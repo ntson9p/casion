@@ -3,11 +3,13 @@ const B = '<i class="bx"></i>'
 const S = '<i class="bx on"></i>'
 const x = '<em>x</em>'
 const root = (inside: string) => `<span class="rt"><svg viewBox="0 0 20 20" preserveAspectRatio="none"><path d="M0 12l2-1.5 3 7L8.5 1H20"/></svg>${inside}</span>`
+const icon = (d: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`
 
 const HTML: Record<string, string> = {
   '∫▫': `<span class="int">∫</span>${B}`,
   'd/dx': `<span class="fr"><em>d</em><u></u><em>dx</em></span>${B}`,
   'x⁻¹': `${x}<sup>−1</sup>`,
+  '▪⁻¹': `${S}<sup>−1</sup>`,
   'x!': `${x}!`,
   'log▪▫': `log<sub>${S}</sub>${B}`,
   'Σ': `Σ${S}`,
@@ -18,13 +20,21 @@ const HTML: Record<string, string> = {
   '³√▫': `<sup>3</sup>${root(S)}`,
   '(▪)': `${B}.(${S})`,
   'x²': `${x}<sup>2</sup>`,
+  '▪²': `${S}<sup>2</sup>`,
   'x³': `${x}<sup>3</sup>`,
   'x▪': `${x}<sup>${S}</sup>`,
+  '▪▫': `${S}<sup>${B}</sup>`,
   'ˣ√▫': `<sup>${S}</sup>${root(B)}`,
   '10▪': `10<sup>${S}</sup>`,
   '𝑒▪': `<em>e</em><sup>${S}</sup>`,
   '𝑒': '<em>e</em>',
   '𝑖': '<em>i</em>',
+  '∠ 𝑖': '∠ <em>i</em>',
+  '𝑥': x,
+  '𝑦': '<em>y</em>',
+  '𝑧': '<em>z</em>',
+  '𝑥=': `${x}=`,
+  '𝑓(𝑥)': '<em>f</em>(<em>x</em>)',
   'sin⁻¹': 'sin<sup>−1</sup>',
   'cos⁻¹': 'cos<sup>−1</sup>',
   'tan⁻¹': 'tan<sup>−1</sup>',
@@ -32,6 +42,17 @@ const HTML: Record<string, string> = {
   'nPr': 'n<b>P</b>r',
   'nCr': 'n<b>C</b>r',
   '×10ˣ': `×10<sup>${x}</sup>`,
-  'Ran#': 'Ran#',
+  '×10▫': `×10<sup>${B}</sup>`,
+  '⏻': icon('M12 3v8M7.2 6.3a7.5 7.5 0 1 0 9.6 0'),
+  '⌂': icon('M3.5 11.5L12 4l8.5 7.5M6 9.8V20h4.5v-5.5h3V20H18V9.8'),
+  '≡': icon('M4 6.5h16M4 12h16M4 17.5h16'),
+  '↩': icon('M8.5 4.5L4 9l4.5 4.5M4.5 9H15a5 5 0 0 1 0 10h-5'),
+  '▤': icon('M12 6.5C9.5 4.7 6.5 4.5 3.5 5v13.5c3-.5 6-.3 8.5 1.5 2.5-1.8 5.5-2 8.5-1.5V5c-3-.5-6-.3-8.5 1.5zM12 6.5V20'),
+  '•••': '<b class="dots">•••</b>',
+  '⇄': icon('M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4'),
+  '⌫': icon('M9 5.5h11.5v13H9L3 12zM11.5 9.2l5.6 5.6M17.1 9.2l-5.6 5.6'),
+  '↑': icon('M12 4L4.5 12H9v7.5h6V12h4.5z'),
+  '⇑': icon('M6 11l6-6 6 6M6 18l6-6 6 6'),
+  '⇓': icon('M6 6l6 6 6-6M6 13l6 6 6-6'),
 }
 export const legend = (t: string) => HTML[t] ?? t.replace(/&/g, '&amp;').replace(/</g, '&lt;')

@@ -1,5 +1,4 @@
 /** From ordinary typed maths to the keys that enter it, on any model. */
-import { CalcError } from './errors.ts'
 import { isTpl } from './editor.ts'
 import { Machine } from './machine.ts'
 import type { Calculator } from './models.ts'
@@ -102,5 +101,18 @@ function keysOn(m: Wiz, row: Row, map: Map<string, KeyId[]>): KeyId[] {
   return out
 }
 
-/** Whether an error only says that something cannot be typed. */
-export const isTypingError = (e: unknown): e is TextError | CalcError => e instanceof TextError || e instanceof CalcError
+/** Clear the way for typing with the keys a person would press. False when the screen that is open takes no maths. */
+export function makeRoom(m: Calculator, press: (k: KeyId) => void): boolean {
+  if (m instanceof Machine) {
+    press(m.on ? 'AC' : 'ON')
+    return true
+  }
+  if (!m.on) press('ON')
+  for (let i = 0; i < 4; i++) {
+    const { screen } = m.display()
+    if (screen.k === 'icons' && !m.menu) press('OK')
+    else if (m.menu || screen.k === 'error' || (screen.k === 'calc' && (screen.expr.length || screen.result))) press('AC')
+    else break
+  }
+  return !!(m.menu ?? m.ui).typing
+}

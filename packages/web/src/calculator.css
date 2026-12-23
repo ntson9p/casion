@@ -1,4 +1,5 @@
 .calc {
+  --body-top: #30353c;
   --body: #23272c;
   --body-low: #171a1e;
   --fn: #353b43;
@@ -16,7 +17,7 @@
   width: 100%;
   position: relative;
   color: var(--label);
-  background: linear-gradient(168deg, #30353c, var(--body) 22%, var(--body-low));
+  background: linear-gradient(168deg, var(--body-top), var(--body) 22%, var(--body-low));
   border-radius: 7.5% / 3.6%;
   font-family: 'Be Vietnam Pro', 'Helvetica Neue', Arial, sans-serif;
   font-weight: 500;
@@ -25,10 +26,16 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.calc[data-model='580'] { --body-top: #2c3b57; --body: #1f2b42; --body-low: #131b2b; --fn: #33425e; --fn-low: #1f2a40; --num: #5c6b87; --num-low: #3c485f; }
+.calc[data-model='880'] { --body-top: #2b4649; --body: #1d3235; --body-low: #112022; --fn: #315055; --fn-low: #1d3337; --num: #577479; --num-low: #385054; }
 .calc * { box-sizing: border-box; min-width: 0; }
-.calc header { display: flex; justify-content: space-between; align-items: end; padding: 4.6cqw 7cqw 2.4cqw; line-height: 1.15; }
+.calc header { display: flex; justify-content: space-between; align-items: center; padding: 4cqw 7cqw 4.4cqw; line-height: 1.15; }
 .calc header strong { font-size: 6.4cqw; font-weight: 700; letter-spacing: -.02em; line-height: 1; }
-.calc header span { font-size: 2.7cqw; text-align: right; color: #b9bec4; }
+.calc header > span, .calc select { font: 500 3.7cqw/1.15 'Be Vietnam Pro', 'Helvetica Neue', Arial, sans-serif; color: #dfe2e6; }
+.calc select { appearance: none; cursor: pointer; border: max(1px, .3cqw) solid rgb(255 255 255 / .28); border-radius: 1.8cqw; padding: 1.3cqw 6.6cqw 1.3cqw 2.6cqw; margin: -.6cqw -2cqw -.6cqw 0; background: rgb(0 0 0 / .25) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23dfe2e6' stroke-width='1.6'/%3E%3C/svg%3E") right 2.2cqw center / 2.6cqw no-repeat; }
+.calc select:hover { border-color: rgb(255 255 255 / .5); }
+.calc select:focus-visible { outline: .7cqw solid var(--shift); outline-offset: .4cqw; }
+.calc option { color: #14171a; background: #fff; }
 .calc .glass {
   margin: 0 5cqw;
   padding: 1.6cqw 4cqw 3.4cqw;
@@ -42,6 +49,8 @@
 .calc .lights .lit { opacity: .95; }
 .calc .lights :is([data-l=S], [data-l=A], [data-l=D], [data-l=R], [data-l=G]).lit { background: #18201e; color: #c4cdb9; padding: .2cqw .5cqw; margin: 0 -.5cqw; border-radius: .3cqw; }
 .calc canvas { display: block; width: 100%; aspect-ratio: 96 / 31; }
+.calc:not([data-model='570']) .glass { margin: 0 4.2cqw; padding: 2cqw 2.1cqw 2.2cqw; }
+.calc:not([data-model='570']) canvas { aspect-ratio: 192 / 71; }
 .calc .sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 .calc .keys { display: grid; padding: 0 5cqw; column-gap: 2.2cqw; }
@@ -50,6 +59,7 @@
 .calc .cell { display: grid; grid-template-rows: 4.6cqw auto; }
 .calc .top { display: flex; justify-content: center; align-items: center; gap: 1.5cqw; font-size: 2.85cqw; line-height: 1; white-space: nowrap; transition: opacity .12s; }
 .calc .lower .top { font-size: 3cqw; }
+.calc .top > * { flex: none; }
 .calc .top .s { color: var(--shift); }
 .calc .top .a { color: var(--alpha); }
 .calc .top .c { color: var(--cmplx); }
@@ -58,8 +68,8 @@
 .calc .tight .top { font-size: 2.5cqw; letter-spacing: -.03em; gap: 1cqw; }
 .calc .lower .tight .top { font-size: 2.6cqw; }
 /* After SHIFT or ALPHA, the legends that now apply stand out. */
-.calc[data-mod=S] .top > :not(.s), .calc[data-mod=A] .top > :not(.a) { opacity: .25; }
-.calc:is([data-mod=STO], [data-mod=RCL]) .top > :not(.a) { opacity: .25; }
+.calc[data-mod=S] .top > :not(.s, b), .calc[data-mod=A] .top > :not(.a, b) { opacity: .25; }
+.calc:is([data-mod=STO], [data-mod=RCL]) .top > :not(.a, b) { opacity: .25; }
 
 .calc button {
   appearance: none;
@@ -85,14 +95,13 @@
 .calc .lower button { height: 10.2cqw; font-size: 6cqw; font-weight: 700; border-radius: 2.2cqw; background: linear-gradient(var(--num), var(--num-low)); }
 .calc .k-edit button { background: linear-gradient(var(--hot), var(--hot-low)); font-size: 5cqw; }
 .calc [data-key=EXP], .calc [data-key=ANS] { font-size: 4.3cqw !important; }
-.calc .k-mod button { font-size: 0; height: 6cqw; border-radius: 3cqw; }
-.calc .k-mod { grid-template-rows: 5.4cqw auto; }
 /* The names of these keys are printed above them. */
+.calc:not([data-model='880']) .k-mod button { height: 6cqw; border-radius: 3cqw; }
+.calc:not([data-model='880']) .k-mod { grid-template-rows: 5.4cqw auto; }
 .calc .k-mod:not(.tight) .top { font-size: 3cqw; }
-.calc .k-mod:has([data-key=SHIFT]) .top::before { content: 'SHIFT'; color: var(--shift); }
-.calc .k-mod:has([data-key=ALPHA]) .top::before { content: 'ALPHA'; color: var(--alpha); }
-.calc .k-mod:has([data-key=MODE]) .top::before { content: 'MODE'; }
-.calc .k-mod:has([data-key=ON]) .top::before { content: 'ON'; }
+.calc .top b { font-weight: inherit; }
+.calc .top b.shift { color: var(--shift); }
+.calc .top b.alpha { color: var(--alpha); }
 .calc[data-mod=S] [data-key=SHIFT] { background: var(--shift); }
 .calc[data-mod=A] [data-key=ALPHA] { background: var(--alpha); }
 
@@ -111,6 +120,22 @@
 .calc .pad button:is(:hover, .hit) { background: rgb(255 255 255 / .1); }
 .calc .pad button.hit { background: rgb(255 255 255 / .24); transform: none; }
 .calc .pad button:focus-visible { background: rgb(244 197 66 / .55); outline: 0; }
+
+/* The fx-880BTG: icons, one pad with OK in the middle, and no second legend on its upper keys. */
+.calc[data-model='880'] .upper { row-gap: 1.6cqw; padding-top: 4.6cqw; }
+.calc[data-model='880'] .upper .cell { grid-template-rows: 4.6cqw auto; }
+.calc[data-model='880'] .upper .cell:is(.k-mod, .k-pad, :has([data-key=VAR], [data-key=FUNC], [data-key=CATALOG], [data-key=TOOLS])) { grid-template-rows: 0 auto; }
+.calc[data-model='880'] .upper button { height: 8.2cqw; }
+.calc[data-model='880'] .k-mod button { background: linear-gradient(#40474f, #24292f); }
+.calc[data-model='880'] .k-pad button { border-radius: 50% / 46%; background: linear-gradient(#4b7176, #2b484d); }
+.calc[data-model='880'] :is([data-key=PGUP], [data-key=PGDN]) { border-radius: 1.8cqw !important; }
+.calc[data-model='880'] [data-key=OK] { font-size: 3.7cqw; font-weight: 700; border-radius: 1.8cqw; }
+.calc[data-model='880'] :is([data-key=UP], [data-key=DOWN], [data-key=LEFT], [data-key=RIGHT]) { font-size: 3cqw; }
+.calc[data-model='880'] [data-key=SHIFT] { color: var(--shift); }
+.calc[data-model='880'][data-mod=S] [data-key=SHIFT] { color: #14171a; }
+.calc[data-model='880'] [data-key=EXE] { font-size: 4.6cqw; }
+.calc .ic { display: block; width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.calc .dots { letter-spacing: .06em; font-size: .85em; }
 
 /* Maths on the keys */
 .calc em { font-family: 'Times New Roman', Cambria, serif; font-style: italic; font-size: 1.14em; font-weight: 400; }
