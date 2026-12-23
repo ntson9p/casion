@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { Session, describe as read } from '@casion/engine'
+import { Session, readScreen, type KeyId } from '@casion/engine'
 
 const page = readFileSync(new URL('../dist-chat/calculator.html', import.meta.url), 'utf8')
 // What chat apps enforce by default: no network, no eval.
@@ -51,14 +51,14 @@ it('shows what the agent calculated, and reports what the user does next', async
   const s = new Session(7).press(['1', 'FRAC', '3', 'RIGHT', '+', '1', 'FRAC', '4', '='])
   const p = await chat(s)
   const f = p.frameLocator('iframe')
-  await expect.poll(() => f.locator('.sr').textContent()).toBe('7/12')
+  await expect.poll(() => f.locator('[aria-live]').textContent()).toBe('7/12')
   for (const k of ['*', '2', '=']) await f.locator(`[data-key="${k}"]`).click()
-  expect(await f.locator('.sr').textContent()).toBe('7/6')
+  expect(await f.locator('[aria-live]').textContent()).toBe('7/6')
   await expect.poll(() => p.evaluate(() => (window as any).updates.length)).toBe(1)
   const u = await p.evaluate(() => (window as any).updates[0])
   expect(u.content[0].text).toContain('7/6')
   // The id it reports is a working calculator in the same state.
-  expect(read(Session.open(u.structuredContent.calculator_id).machine.display()).result).toBe('7/6')
+  expect(readScreen(Session.open(u.structuredContent.calculator_id).machine).result).toBe('7/6')
   await expect.poll(() => p.evaluate(() => (window as any).views.at(-1)?.calculator_id)).toBe(u.structuredContent.calculator_id)
   expect((await p.evaluate(() => (window as any).sizes)).at(-1).height).toBeGreaterThan(500)
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT })
@@ -66,5 +66,22 @@ it('shows what the agent calculated, and reports what the user does next', async
 
 it('comes back as the user left it', async () => {
   const p = await chat(new Session(7).press(['1', '=']), { calculator_id: new Session(7).press(['9', '=']).id })
-  await expect.poll(() => p.frameLocator('iframe').locator('.sr').textContent()).toBe('9')
+  await expect.poll(() => p.frameLocator('iframe').locator('[aria-live]').textContent()).toBe('9')
+})
+
+it('shows the newer models too', async () => {
+  for (const [model, keys, want] of [['580', '2 FRAC 3 =', '2/3'], ['880', '2 FRAC 3 EXE', '2/3']] as const) {
+    const s = new Session(7, { model }).press(keys.split(' ') as KeyId[])
+    const p = await chat(s)
+    const f = p.frameLocator('iframe')
+    await expect.poll(() => f.locator('[aria-live]').textContent()).toBe(want)
+    expect(await f.locator('.calc').getAttribute('data-model')).toBe(model)
+    await f.locator('[data-key="AC"]').click()
+    await f.locator('[data-key="7"]').click()
+    await f.locator(`[data-key="${model === '880' ? 'EXE' : '='}"]`).click()
+    await expect.poll(() => p.evaluate(() => (window as any).updates.at(-1)?.structuredContent.calculator_id)).toContain(`c${model}.`)
+    const id = await p.evaluate(() => (window as any).updates.at(-1).structuredContent.calculator_id)
+    expect(readScreen(Session.open(id).machine).result).toBe('7')
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', `-${model}.png`) })
+  }
 })

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <title>casion, a scientific calculator</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="A web scientific calculator with every key and mode of the fx-570VN PLUS (2nd edition). Works offline, and AI agents can use it over MCP." />
+    <meta name="description" content="A web scientific calculator with every key and app of the fx-570VN PLUS (2nd edition), fx-580VN X and fx-880BTG. Works offline, and AI agents can use it over MCP." />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fdfcff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17132b" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -30,6 +30,10 @@
         </form>
         <div>
           <details>
+            <summary data-t="models"></summary>
+            <div><table><tbody id="models"></tbody></table><p data-t="modelsMore"></p></div>
+          </details>
+          <details>
             <summary data-t="agents"></summary>
             <div>
               <p id="agent-text"></p>
@@ -39,7 +43,7 @@
           </details>
           <details>
             <summary data-t="shortcuts"></summary>
-            <div><table><tbody id="shortcuts"></tbody></table></div>
+            <div><table><tbody id="shortcuts"></tbody></table><p id="shortcuts-more"></p></div>
           </details>
           <details>
             <summary data-t="about"></summary>

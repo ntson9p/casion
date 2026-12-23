@@ -16,7 +16,7 @@ import { Wiz, type WizOptions } from './machine.ts'
 import { Sheet, SheetUi } from './sheet.ts'
 import { WIZ_DEFAULTS, type App, type Io, type Ui, type WizSettings } from './types.ts'
 import { CoefUi, ErrorUi, FormUi, GridUi, MenuUi, SolutionsUi, type Item, type MenuSpec, type Solution } from './ui.ts'
-import { ContrastUi, DefineUi, HomeUi, PROJECT, PeriodicUi, QrUi, SolverUi, VariableUi, screenText } from './ui880.ts'
+import { APPS_880, ContrastUi, DefineUi, HomeUi, PROJECT, PeriodicUi, QrUi, SolverUi, VariableUi, screenText } from './ui880.ts'
 
 /** What each key does alone and after SHIFT. T: token, L: template. */
 export const KEYS_880: Partial<Record<KeyId, [string, string?]>> = {
@@ -43,6 +43,7 @@ export class Fx880 extends Wiz {
   readonly model = 'fx-880BTG' as const
   readonly numbered = false
   readonly consts = CONSTS
+  readonly lists = [[['CATALOG'], 'catalog'], [['FUNC'], 'func']] as const satisfies [KeyId[], string][]
   dist: DistValues = distDefaults()
   /** Values of x in the list of a distribution. */
   distXs: Real[] = []
@@ -90,7 +91,7 @@ export class Fx880 extends Wiz {
     for (const k of ['f', 'g'] as const) if (this.fns[k].length) fns[k] = parseLine(this.fns[k])[0].ast
     return { fns, cell: (ref) => this.sheet.read(ref), range: (a, b) => this.sheet.range(a, b) }
   }
-  protected override allowed(id: string): boolean {
+  override allowed(id: string): boolean {
     const { app, ui } = this
     if (id === '=' || TOK[id]?.c === 'rel') return this.verifying() || (id === '=' && (app === 'Spreadsheet' || ui instanceof SolverUi))
     if (id === 'i' && app === 'Equation') return this.set.verify && this.set.eqComplex
@@ -108,7 +109,7 @@ export class Fx880 extends Wiz {
 
   // -------------------------------------------------------------- keys
 
-  protected action(key: KeyId): string | undefined {
+  action(key: KeyId): string | undefined {
     const shift = this.mod === 'S'
     if (key === 'SHIFT') {
       this.mod = shift ? '' : 'S'
@@ -120,6 +121,14 @@ export class Fx880 extends Wiz {
     const a = shift ? keys[1] : keys[0]
     // In Base-N the letters are digits.
     return shift && this.app === 'Base-N' && a && /^T:v[A-F]$/.test(a) ? a.replace('T:v', 'T:h') : a
+  }
+  keysToApp(app: App): KeyId[] {
+    // HOME starts at the app that is open; ◀ and ▶ run on from one line to the next.
+    const at = (x: App) => APPS_880.findIndex((a) => a.app === x)
+    const by = at(app) - at(this.app)
+    const many = (k: KeyId, n: number) => Array<KeyId>(Math.max(0, n)).fill(k)
+    const [down, right] = [Math.trunc(by / 3), by % 3]
+    return ['HOME', ...many('DOWN', down), ...many('UP', -down), ...many('RIGHT', right), ...many('LEFT', -right), 'OK']
   }
   protected open(a: string): boolean {
     const { ui, menu } = this
@@ -146,8 +155,10 @@ export class Fx880 extends Wiz {
     if (rows.length) this.openMenu({ rows, ...more })
   }
   private sub = (text: string, spec: () => MenuSpec): Item => ({ text, more: true, go: () => this.openMenu(spec()) })
-  private put = (id: string) => () => this.ui.act(/^L:|^x10$/.test(id) ? id : `T:${id}`)
-  private item = (id: string, text: string): Item => ({ text, go: this.put(id) })
+  private item = (id: string, text: string): Item => {
+    const a = /^L:/.test(id) ? id : `T:${id}`
+    return { text, id: a, go: () => this.ui.act(a) }
+  }
   private cat = (text: string, ...items: [string, string][]): Item => this.sub(text, () => ({ rows: one(items.map(([id, t]) => this.item(id, t))) }))
   /** Run something for a screen with an input line; errors come back to that screen. */
   attemptIn(ui: Ui, ed: Editor | undefined, f: () => void) {
@@ -676,7 +687,7 @@ export class Fx880 extends Wiz {
     const v = { ...tab }
     const back = () => (this.ui = ui)
     this.ui = new FormUi(this, {
-      title: ['Table Range'], button: 'Execute', ac: back, back, fields: rangeFields(v),
+      title: ['Table Range'], indent: true, button: 'Execute', ac: back, back, fields: rangeFields(v),
       done: () => {
         const xs = tableRows(v, this.tableMax)
         Object.assign(tab, { start: v.start, end: v.end, step: v.step, rows: xs.map((x) => ({ x })) })
@@ -734,7 +745,7 @@ export class Fx880 extends Wiz {
       return evaluate(s.ast, { ...this.ctx(), mode: this.set.eqComplex ? 'CMPLX' : 'EQN' })
     }
     const form: FormUi = new FormUi(this, {
-      title, button: 'Execute', ac: () => {}, back: () => (this.ui = back), off: () => typed.some((t) => !t.length), marks: this.polyMarks(),
+      title, pad: 2, button: 'Execute', ac: () => {}, back: () => (this.ui = back), off: () => typed.some((t) => !t.length), marks: this.polyMarks(),
       fields: labels.map((label, i) => ({ label, raw: true, get: () => typed[i], take: (t: Row) => {
         value(t)
         typed[i] = t

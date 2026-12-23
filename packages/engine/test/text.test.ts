@@ -33,6 +33,8 @@ group('typed maths', () => {
   it('explains what it cannot read', () => {
     expect(() => readText('sin 30')).toThrow('sin needs its argument in brackets')
     expect(() => readText('foo(2)')).toThrow(TextError)
+    // Functions of the newer models, not i times the proton mass.
+    expect(() => readText('imp(2+i)')).toThrow(TextError)
     expect(() => readText('(1+2')).toThrow('closing bracket')
     expect(() => readText('2 $ 3')).toThrow('"$"')
     expect(() => readText('gcd(4)')).toThrow('2 arguments')

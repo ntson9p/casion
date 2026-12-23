@@ -25,7 +25,7 @@ body {
     linear-gradient(90deg, var(--fine) 1px, transparent 1px) 0 0 / 8px 8px,
     var(--paper);
 }
-main { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 440px); gap: clamp(32px, 6vw, 88px); justify-content: center; align-items: start; padding: clamp(8px, 2.4vh, 32px) 16px 48px; }
+main { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 440px); gap: clamp(32px, 6vw, 88px); justify-content: center; align-items: start; padding: clamp(8px, 2.4vh, 32px) 16px 48px; }
 #calc { width: min(100%, calc((100dvh - 24px) / 1.96)); min-width: min(290px, 100%); justify-self: center; position: sticky; top: clamp(8px, 2.4vh, 32px); border-radius: 30px; filter: drop-shadow(0 18px 22px rgb(30 15 80 / .32)); }
 .side { padding-top: 24px; display: grid; gap: 28px; }
 h1 { font-size: clamp(34px, 4vw, 46px); line-height: 1.05; letter-spacing: -.025em; margin: 0 0 14px; text-wrap: balance; }
@@ -55,6 +55,10 @@ kbd .rt { position: relative; display: inline-block; padding: 3px 1px 0 9px; }
 kbd .rt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 kbd .rt path { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; }
 kbd sup, kbd sub { font-size: .7em; line-height: 0; }
+kbd .ic { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+details table + p { margin: 12px 0 0; }
+#shortcuts td:first-child { white-space: nowrap; }
+#models td:first-child { white-space: nowrap; font-weight: 700; }
 details { background: var(--slip); border: 1px solid var(--rule); border-radius: 12px; }
 details + details { margin-top: 10px; }
 summary { cursor: pointer; font-weight: 700; padding: 13px 16px; border-radius: 12px; }

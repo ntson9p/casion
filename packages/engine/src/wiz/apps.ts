@@ -19,7 +19,7 @@ const zero = () => R.int(0)
 // ---------------------------------------------------------------- Statistics
 
 export const REGRESSIONS: { type: StatType; text: string }[] = [
-  { type: 'A+BX', text: 'y=a+bx' }, { type: '_+CX²', text: 'y=a+bx+cx²' }, { type: 'ln X', text: 'y=a+b·ln(x)' }, { type: 'e^X', text: 'y=a·e^(bx)' },
+  { type: 'A+BX', text: 'y=a+bx' }, { type: '_+CX²', text: 'y=a+bx+cx²' }, { type: 'ln X', text: 'y=a+b·ln(x)' }, { type: 'e^X', text: 'y=a·𝑒^(bx)' },
   { type: 'A•B^X', text: 'y=a·b^x' }, { type: 'A•X^B', text: 'y=a·x^b' }, { type: '1/X', text: 'y=a+b/x' },
 ]
 export const regText = (t: StatType) => (t === '1-VAR' ? '1-Variable' : REGRESSIONS.find((r) => r.type === t)!.text)
@@ -211,7 +211,7 @@ const distField = (vals: DistValues, v: string) => ({ label: v, raw: true, get: 
 /** Form for one value, and its result. `order` is how the model lists the parameters. */
 export function distForm(m: Wiz, d: Dist, vals: DistValues, order: string[], ac: () => void): FormUi {
   const form: FormUi = new FormUi(m, {
-    title: [d.name], fields: order.map((v) => distField(vals, v)), ac,
+    title: [d.name], fields: order.map((v) => distField(vals, v)), pad: 5, indent: true, ac,
     done: () => {
       const v = d.f(d.vars.map((k) => vals[k]))
       m.setAns(v)
@@ -241,7 +241,7 @@ export class DistListUi implements Ui {
       f(...a)
     }
     this.form = new FormUi(m, {
-      title: [d.name], fields: d.vars.slice(1).map((v) => distField(vals, v)), ac: () => (m.ui = this),
+      title: [d.name], fields: d.vars.slice(1).map((v) => distField(vals, v)), pad: 5, indent: true, ac: () => (m.ui = this),
       done: () => {
         const par = d.vars.slice(1).map((v) => vals[v])
         // A parameter outside its range is an error; a value of x outside it only spoils its own row.

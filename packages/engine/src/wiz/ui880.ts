@@ -195,7 +195,7 @@ export class SolverUi implements Ui {
     const sign = TOK[`v${name}`].s
     let from = m.vars[name] as Real
     const form: FormUi = new FormUi(m, {
-      title: ['Enter Initial', 'Value'], button: 'Execute', ac: () => {}, back: () => (m.ui = menu),
+      title: ['Enter Initial', 'Value'], pad: 2, button: 'Execute', ac: () => {}, back: () => (m.ui = menu),
       fields: [{ label: sign, raw: true, sep: '=', get: () => from, set: (v) => (from = v) }],
       done: () => go(from),
     })

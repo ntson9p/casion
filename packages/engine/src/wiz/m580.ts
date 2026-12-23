@@ -47,6 +47,7 @@ export class Fx580 extends Wiz {
   readonly model = 'fx-580VN X' as const
   readonly numbered = true
   readonly consts = CONSTS
+  readonly lists = [[['OPTN'], 'optn'], [['SHIFT', '7'], 'const'], [['SHIFT', '8'], 'conv']] as const satisfies [KeyId[], string][]
   /** The key pressed last, to tell letters apart in menus. */
   private key?: KeyId
   dist: DistValues = distDefaults()
@@ -80,7 +81,7 @@ export class Fx580 extends Wiz {
 
   // -------------------------------------------------------------- keys
 
-  protected action(key: KeyId): string | undefined {
+  action(key: KeyId): string | undefined {
     const { mod } = this
     this.key = key
     if (key === 'SHIFT' || key === 'ALPHA') {
@@ -113,6 +114,12 @@ export class Fx580 extends Wiz {
     while (i >= 0 && typeof row[i] === 'string' && /^(\d|h[A-F])$/.test(row[i] as string)) i--
     return row[i] === 'base-h'
   }
+  override letterKey(l: string): KeyId {
+    return (Object.keys(VAR_KEYS_580) as KeyId[]).find((k) => VAR_KEYS_580[k] === l) ?? (l as KeyId)
+  }
+  keysToApp(app: App): KeyId[] {
+    return ['MENU', this.letterKey(APPS_580.find((a) => a.app === app)!.key)]
+  }
   override menuKey(a: string): string | undefined {
     const d = /^T:(\d)$/.exec(a)
     if (d) return d[1]
@@ -142,7 +149,7 @@ export class Fx580 extends Wiz {
     return false
   }
   private put = (id: string) => () => this.ui.act(`T:${id}`)
-  private item = (id: string, text: string): Item => ({ text, go: this.put(id) })
+  private item = (id: string, text: string): Item => ({ text, id: `T:${id}`, go: this.put(id) })
   private sub = (text: string, spec: () => MenuSpec): Item => ({ text, more: true, go: () => this.openMenu(spec()) })
 
   // -------------------------------------------------------------- settings
@@ -200,10 +207,10 @@ export class Fx580 extends Wiz {
   }
 
   private openReset() {
-    const ask = (name: string, f: () => void): Item[] => [{ text: name, go: () => (this.menu = new TextUi(['Reset OK?', `  ${this.t(name)}`, '[=]  :Yes', '[AC] :Cancel'], {
+    const ask = (name: string, f: () => void): Item[] => [{ text: name, go: () => (this.menu = new TextUi(['Reset OK?', `  ${name}`, '[=]  :Yes', '[AC] :Cancel'].map((t) => this.t(t)), {
       '=': () => {
         f()
-        this.menu = new TextUi(['Reset!', `  ${this.t(name)}`, '', 'Press [AC] key'], { ac: () => (this.menu = undefined) })
+        this.menu = new TextUi(['Reset!', `  ${name}`, '', 'Press [AC] key'].map((t) => this.t(t)), { ac: () => (this.menu = undefined) })
       },
       ac: () => (this.menu = undefined),
     })) }]
@@ -534,6 +541,9 @@ export class TableUi implements Ui {
     this.eds.f.load(m.fns.f)
     this.eds.g.load(m.fns.g)
   }
+  get ed() {
+    return this.eds[this.i]
+  }
   private home = () => {
     this.i = 'f'
     this.eds.f.end()
@@ -541,8 +551,7 @@ export class TableUi implements Ui {
     this.m.ui = this
   }
   act(a: string) {
-    const { m } = this
-    const ed = this.eds[this.i]
+    const { m, ed } = this
     if (a === 'ac') {
       if (ed.empty && this.i === 'g') this.i = 'f'
       else ed.clear()
@@ -562,7 +571,7 @@ export class TableUi implements Ui {
       const cols: ('f' | 'g')[] = g ? ['f', 'g'] : ['f']
       const max = m.set.table === 'fg' ? 30 : 45
       m.ui = new FormUi(m, {
-        title: ['Table Range'], fields: rangeFields(m.tab), ac: this.home,
+        title: ['Table Range'], fields: rangeFields(m.tab), indent: true, ac: this.home,
         done: () => {
           const xs = tableRows(m.tab, max)
           const grid = tableGrid(m, m.tab, { f, g }, { ac: this.home, max, cols })
@@ -578,6 +587,6 @@ export class TableUi implements Ui {
   }
   screen(): WizScreen {
     const ed = this.eds[this.i]
-    return { k: 'calc', title: `${this.i}(x)=`, math: this.m.mathIn, expr: ed.root, cursor: ed.cur, shape: ed.shape }
+    return { k: 'calc', title: `${this.i}(𝑥)=`, math: this.m.mathIn, expr: ed.root, cursor: ed.cur, shape: ed.shape }
   }
 }

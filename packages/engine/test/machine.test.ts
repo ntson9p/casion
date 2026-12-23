@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest'
-import { KEY_IDS, Machine, describe, frameText, parseKeys, renderLcd, Session, restoreMemory, saveMemory, sessionCoversKeyboard } from '../src/index.ts'
+import { KEY_IDS, Machine, describe, frameText, parseKeys, readScreen, renderLcd, Session, restoreMemory, saveMemory, sessionCoversKeyboard } from '../src/index.ts'
 
 const result = (m: Machine) => describe(m.display()).result
 
@@ -30,7 +30,7 @@ group('session', () => {
     const t = Session.open(s.id)
     expect(t.id).toBe(s.id)
     expect(t.machine.display()).toEqual(s.machine.display())
-    expect(describe(t.press(parseKeys('RCL NEG')).machine.display())).toEqual(describe(s.press(parseKeys('RCL NEG')).machine.display()))
+    expect(readScreen(t.press(parseKeys('RCL NEG')).machine)).toEqual(readScreen(s.press(parseKeys('RCL NEG')).machine))
   })
   it('refuses anything else', () => {
     for (const bad of ['', 'c1', 'c1..', 'c1.a.$', 'c1.a._', 'c2.a.A']) expect(() => Session.open(bad), bad).toThrow('calculator_id')

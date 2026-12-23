@@ -8,7 +8,7 @@ import { digitsOf } from '../display.ts'
 import { cloneRow } from '../editor.ts'
 import { firstView, realViews } from '../format.ts'
 import { inequality, type Rel, type Root } from '../solve.ts'
-import type { Row, VarName } from '../tokens.ts'
+import type { KeyId, Row, VarName } from '../tokens.ts'
 import { Line, Shown } from './calc.ts'
 import type { Ui, WizScreen, ListCell, Scroll } from './types.ts'
 import type { Wiz } from './machine.ts'
@@ -20,6 +20,8 @@ export const DIGIT = /^T:(\d)$/
 
 export interface Item {
   text: string
+  /** What it types: T: and a token, or L: and a template. */
+  id?: string
   go: () => void
   /** Leads to another menu. */
   more?: boolean
@@ -85,6 +87,26 @@ export class MenuUi implements Ui {
   private keyed(): [string, Item][] {
     let i = 0
     return this.page.flat().map((it) => [it.key ?? KEYS[i++], it])
+  }
+  /** Keys that pick an item, from where the menu stands now. */
+  keysTo(hit: (it: Item) => boolean): KeyId[] | undefined {
+    const { m, spec, show } = this
+    const r = spec.rows.findIndex((row) => row.some(hit))
+    if (r < 0) return undefined
+    const c = spec.rows[r].findIndex(hit)
+    const n = spec.rows.length
+    const many = (k: KeyId, times: number) => Array<KeyId>(Math.max(0, times)).fill(k)
+    if (m.numbered) {
+      const pages = Math.ceil(n / show)
+      const page = Math.floor(r / show)
+      const before = spec.rows.slice(page * show, r).reduce((s, row) => s + row.length, 0)
+      const key = spec.rows[r][c].key ?? KEYS[before + c]
+      return [...many('DOWN', (page - Math.floor(this.top / show) + pages) % pages), m.letterKey(key)]
+    }
+    const down = (r - this.r + n) % n
+    const up = n - down
+    const from = Math.min(this.c, spec.rows[r].length - 1)
+    return [...(up < down ? many('UP', up) : many('DOWN', down)), ...many('RIGHT', c - from), ...many('LEFT', from - c), 'OK']
   }
   private follow() {
     if (this.m.numbered) return
@@ -248,6 +270,8 @@ export interface FormSpec {
   off?: () => boolean
   /** Width of the labels in characters. */
   pad?: number
+  /** Labels stand a little to the right of the title, as in distributions. */
+  indent?: boolean
   /** Signs in the status line. */
   marks?: string[]
 }
@@ -328,7 +352,7 @@ export class FormUi implements Ui {
     const at = Math.max(0, this.i - show + 1)
     const all = this.count
     return {
-      k: 'form', title: spec.title.map((t) => m.t(t)), fields: fields.slice(at, at + show), pad: spec.pad ?? Math.max(...fields.map((f) => [...f.label].length)), ...(ed.empty ? {} : { cursor: ed.cur }), scroll: m.numbered ? undefined : scroll(at, show, all),
+      k: 'form', title: spec.title.map((t) => m.t(t)), fields: fields.slice(at, at + show), pad: spec.pad ?? Math.max(...fields.map((f) => [...f.label].length)), ...(spec.indent ? { indent: true } : {}), ...(ed.empty ? {} : { cursor: ed.cur }), scroll: m.numbered ? undefined : scroll(at, show, all),
       ...(this.button && at + show >= all ? { button: { text: m.t(this.button), on: this.i === spec.fields.length, ...(this.shut ? { off: true } : {}) } } : {}),
     }
   }
@@ -497,7 +521,7 @@ export class InequalityUi implements Ui {
     })
     const title = pattern.join(this.m.set.comma ? ';' : ',')
     if (f.math && !this.m.decimalFirst) return { k: 'solution', title: [title], label: '', result: { kind: exact ? 'exact' : 'decimal', row: values }, pan: this.pan }
-    return { k: 'values', title, cols: 1, rows: used.map((v, i) => ({ label: 'abcd'[i], value: val(v) })) }
+    return { k: 'values', title, cols: 1, spread: true, rows: used.map((v, i) => ({ label: 'abcd'[i], value: val(v) })) }
   }
 }
 

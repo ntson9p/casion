@@ -125,6 +125,9 @@ _ .....|.....|.....|.....|.....|.....|#####
 ∞ .....|.....|.#.#.|#.#.#|#.#.#|.#.#.|.....
 ℓ ..#..|.#.#.|.#.#.|.#.#.|.##..|.#...|..##.
 ⌟ .....|.....|.....|...#.|...#.|...#.|####.
+𝑥 .....|.....|##..#|..#.#|..#..|#.#..|#..##
+𝑦 .....|.....|#..##|#...#|.#..#|..##.|...#.|.#..#
+𝑧 .....|.....|#####|..##.|..#..|.##..|#####
 𝑒 .....|.....|.##..|#.###|####.|##..#|.###.
 𝑖 ..##.|.....|.###.|..##.|..##.|..##.|.####
 \uE001 .###.|.....|#...#|.#.#.|..#..|.#.#.|#...#
@@ -264,27 +267,29 @@ const bits = (r: string) => [...r].reduce((s, c, i) => s | (c === '#' ? 1 << i :
 const glyph = (rows: string[]): Glyph => ({ w: rows[0].length, rows: rows.map(bits) })
 const pad = (rows: string[], n: number) => [...rows, ...Array.from({ length: Math.max(0, n - rows.length) }, () => '.'.repeat(rows[0].length))]
 
-export type Size = 'big' | 'med' | 'tiny'
+/** `plain` is the unstretched master, used for tables on the newer models. */
+export type Size = 'big' | 'med' | 'plain' | 'tiny'
 /** Rows from the top of a line to just below its descenders. */
-export const LINE = { big: 10, med: 7, tiny: 5 }
+export const LINE = { big: 10, med: 7, plain: 8, tiny: 5 }
 /** The row on which fraction bars and minus signs sit. */
-export const AXIS = { big: 4, med: 3, tiny: 2 }
+export const AXIS = { big: 4, med: 3, plain: 3, tiny: 2 }
 
 const master = parse(MASTER)
 const small = parse(HAND_SMALL)
 /** Symbols that look wrong when stretched. */
 const KEEP = new Set(['+', '-', '−', '×', '÷', '=', '•', '·', '°', '′', '″', '²', '³', '^', '→', '▸', '◂', '~', '#', '∞'])
 
-const FONTS: Record<Size, Map<string, Glyph>> = { big: new Map(), med: new Map(), tiny: new Map() }
+const FONTS: Record<Size, Map<string, Glyph>> = { big: new Map(), med: new Map(), plain: new Map(), tiny: new Map() }
 for (const [ch, rows] of master) {
   const r = pad(rows, 8)
   const top = ['°', '′', '″', '²', '³', '^'].includes(ch)
   const big = KEEP.has(ch) ? (top ? [...r, r[7], r[7]].slice(0, 10) : [r[7], ...r, r[7]].map((x, i) => (i === 0 || i === 9 ? '.....' : x))) : [r[0], r[1], r[1], r[2], r[3], r[4], r[5], r[5], r[6], r[7]]
   FONTS.big.set(ch, glyph(big))
+  FONTS.plain.set(ch, glyph(r))
   FONTS.med.set(ch, glyph(pad(small.get(ch) ?? [r[0], r[1], r[2], r[3], r[5], r[6], r[7]], 7)))
 }
 for (const [ch, rows] of parse(TINY)) FONTS.tiny.set(ch, glyph(rows))
 
-const UNKNOWN: Record<Size, Glyph> = { big: FONTS.big.get('□')!, med: FONTS.med.get('□')!, tiny: { w: 3, rows: [0, 0, 0, 0, 0] } }
+const UNKNOWN: Record<Size, Glyph> = { big: FONTS.big.get('□')!, med: FONTS.med.get('□')!, plain: FONTS.plain.get('□')!, tiny: { w: 3, rows: [0, 0, 0, 0, 0] } }
 export const glyphOf = (ch: string, size: Size): Glyph => (ch === ' ' || ch === '' ? { w: size === 'tiny' ? 3 : 5, rows: [] } : (FONTS[size].get(ch) ?? UNKNOWN[size]))
 export const hasGlyph = (ch: string, size: Size) => ch === ' ' || FONTS[size].has(ch)

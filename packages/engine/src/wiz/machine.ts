@@ -15,7 +15,7 @@ import { CalcUi, type ResultState, type Shown } from './calc.ts'
 import { ErrorUi, GridUi, MenuUi, SolutionsUi, type MenuSpec, type Solution } from './ui.ts'
 import { WIZ_DEFAULTS, type App, type Ui, type WizDisplay, type WizSettings } from './types.ts'
 import { translate } from './vi.ts'
-import { viewWidth } from './measure.ts'
+import { boxWidth, WIZ_W } from './render.ts'
 
 const MODES: Record<App, Mode> = {
   Calculate: 'COMP', Complex: 'CMPLX', 'Base-N': 'BASE-N', Matrix: 'MATRIX', Vector: 'VECTOR', Statistics: 'STAT', Distribution: 'DIST', Table: 'TABLE', Equation: 'EQN',
@@ -111,7 +111,7 @@ export abstract class Wiz {
   }
   /** Text in the language of the menus. */
   t(s: string): string {
-    return this.set.lang === 'vi' ? translate(s, this.model) : s
+    return this.set.lang === 'vi' ? translate(s) : s
   }
   /** Name of a number base above the input. */
   abstract baseLabel(b: Base): string
@@ -172,15 +172,37 @@ export abstract class Wiz {
   }
   /** How many character widths of a result do not fit on the screen. */
   overflow(v: View): number {
-    return Math.max(0, Math.ceil((viewWidth(v, this.mathIn) - 188) / 11))
+    const { comma, separator } = this.set
+    return Math.max(0, Math.ceil((boxWidth(v, { comma, separator, sans: !this.numbered }) - WIZ_W + 1) / 11))
   }
 
   // -------------------------------------------------------------- keys
 
   /** What a key does now, given SHIFT, ALPHA and the app. */
-  protected abstract action(key: KeyId): string | undefined
+  abstract action(key: KeyId): string | undefined
   /** Open a menu or list; false when the action is not one of those. */
   protected abstract open(a: string): boolean
+  /** The key for a digit or letter that picks something from a menu. */
+  letterKey(l: string): KeyId {
+    return l as KeyId
+  }
+  /** Keys that open an app, from any screen. */
+  abstract keysToApp(app: App): KeyId[]
+  /** Keys that open lists of things to type, with what each does. */
+  abstract readonly lists: readonly (readonly [KeyId[], string])[]
+  /** Open one of those lists to look through it; undefined when it is not available now. */
+  peek(a: string): MenuUi | undefined {
+    this.menu = this.opener = undefined
+    this.open(a)
+    return (this.menu as Ui | undefined) instanceof MenuUi ? (this.menu as unknown as MenuUi) : undefined
+  }
+  /** Go on in an app after the calculator was put away, as when it is switched on. */
+  resume(app: App) {
+    this.within(() => {
+      this.app = app
+      this.start(app)
+    })
+  }
   /** The digit or letter a key stands for in a menu. */
   menuKey(_a: string): string | undefined {
     return undefined
@@ -211,7 +233,7 @@ export abstract class Wiz {
     this.ui.act(a)
   }
   /** False for keys that do nothing in the current app. */
-  protected allowed(id: string): boolean {
+  allowed(id: string): boolean {
     if (this.app === 'Base-N') {
       return ['dig', '(', ')', 'neg'].includes(TOK[id].c) ? id !== '.' : ['+', '-', '*', '/', 'Ans', 'and', 'or', 'xor', 'xnor', 'Not(', 'Neg(', ':'].includes(id) || /^(v[A-Za-z]|base-.)$/.test(id)
     }
