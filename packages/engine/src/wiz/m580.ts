@@ -117,6 +117,9 @@ export class Fx580 extends Wiz {
   override letterKey(l: string): KeyId {
     return (Object.keys(VAR_KEYS_580) as KeyId[]).find((k) => VAR_KEYS_580[k] === l) ?? (l as KeyId)
   }
+  keysToApp(app: App): KeyId[] {
+    return ['MENU', this.letterKey(APPS_580.find((a) => a.app === app)!.key)]
+  }
   override menuKey(a: string): string | undefined {
     const d = /^T:(\d)$/.exec(a)
     if (d) return d[1]

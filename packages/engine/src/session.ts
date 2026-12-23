@@ -23,6 +23,8 @@ export interface SessionOptions extends Omit<MachineOptions, 'seed'> {
 export const MAX_KEYS = 4000
 
 export class SessionError extends Error {}
+const FORM = /^c(1|580|880)\.([0-9a-z]{1,7})\.([\w-]*)$/
+const UNKNOWN = 'That is not a calculator_id from this server. Leave it out to start a new calculator.'
 
 export class Session {
   readonly seed: number
@@ -49,11 +51,17 @@ export class Session {
     // The first model came before the others and keeps its short prefix.
     return `c${this.model === '570' ? 1 : this.model}.${this.seed.toString(36)}.${this.keys.map((k) => CODE[this.model].get(k)).join('')}`
   }
+  /** Which model an id belongs to. */
+  static modelOf(id: string): ModelId {
+    const m = FORM.exec(id.trim())?.[1]
+    if (!m) throw new SessionError(UNKNOWN)
+    return m === '1' ? '570' : (m as ModelId)
+  }
   static open(id: string, opt: Omit<SessionOptions, 'model'> = {}, stop?: () => void): Session {
-    const m = /^c(1|580|880)\.([0-9a-z]{1,7})\.([\w-]*)$/.exec(id.trim())
+    const m = FORM.exec(id.trim())
     const model = m?.[1] === '1' ? '570' : (m?.[1] as ModelId)
     const keys = m && [...m[3]].map((c) => KEY[model].get(c))
-    if (!m || !keys || keys.includes(undefined)) throw new SessionError('That is not a calculator_id from this server. Leave it out to start a new calculator.')
+    if (!m || !keys || keys.includes(undefined)) throw new SessionError(UNKNOWN)
     return new Session(parseInt(m[2], 36), { ...opt, model }).press(keys as KeyId[], stop)
   }
 }

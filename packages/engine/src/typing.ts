@@ -2,7 +2,7 @@
 import { isTpl } from './editor.ts'
 import { Machine } from './machine.ts'
 import type { Calculator } from './models.ts'
-import { TextError, keysFor, readText, toLinear } from './text.ts'
+import { TextError, keyGroups, readText, toLinear } from './text.ts'
 import { TOK, TPL, tok, type KeyId, type Node, type Row, type TplKind } from './tokens.ts'
 import { keyMap } from './wiz/keymap.ts'
 import type { Wiz } from './wiz/machine.ts'
@@ -15,10 +15,12 @@ export function onOneLine(m: Calculator): boolean {
 }
 
 /** The keys that type `text` where the cursor is now. Throws a TextError when that is impossible. */
-export function keysForText(m: Calculator, text: string, line = onOneLine(m)): KeyId[] {
+export const keysForText = (m: Calculator, text: string, line = onOneLine(m)): KeyId[] => keyGroupsForText(m, text, line).flat()
+/** The same keys, with those that enter one thing together: a digit alone, or the way through a menu. */
+export function keyGroupsForText(m: Calculator, text: string, line = onOneLine(m)): KeyId[][] {
   if (m instanceof Machine) {
     const row = readText(text, { baseN: m.mode === 'BASE-N' })
-    return keysFor(line ? toLinear(row) : row)
+    return keyGroups(line ? toLinear(row) : row)
   }
   const map = keyMap(m)
   const stats = [...map.keys()].filter((k) => k.startsWith('T:s:')).map((k) => k.slice(2))
@@ -63,15 +65,15 @@ function adapt(row: Row, map: Map<string, KeyId[]>): Row {
 
 const HEX_580: Record<string, KeyId> = { hA: 'NEG', hB: 'DMS', hC: 'INV', hD: 'SIN', hE: 'COS', hF: 'TAN' }
 
-function keysOn(m: Wiz, row: Row, map: Map<string, KeyId[]>): KeyId[] {
-  const out: KeyId[] = []
+function keysOn(m: Wiz, row: Row, map: Map<string, KeyId[]>): KeyId[][] {
+  const out: KeyId[][] = []
   const fail = (what: string): never => {
     throw new TextError(`The ${m.model} has no key for ${what} in ${m.app}`, 0)
   }
   const slots = (s: Row[]) => {
     for (const r of s) {
       walk(r)
-      out.push('RIGHT')
+      out.push(['RIGHT'])
     }
   }
   const walk = (r: Row) => {
@@ -79,25 +81,25 @@ function keysOn(m: Wiz, row: Row, map: Map<string, KeyId[]>): KeyId[] {
       const n = r[i]
       const [a, b, c] = [r[i + 1], r[i + 2], r[i + 3]]
       if (n === '*' && a === '1' && b === '0' && (c === '^(' || (isTpl(c ?? '') && (c as { t: TplKind }).t === 'pow')) && map.has('x10')) {
-        out.push(...map.get('x10')!)
+        out.push(map.get('x10')!)
         if (isTpl(c)) slots(c.s)
         i += 3
         continue
       }
       if (!isTpl(n)) {
         const hex = m.numbered && r.slice(0, i).includes('base-h') ? HEX_580[n] : undefined
-        out.push(...(map.get(`T:${n}`) ?? map.get(LINEAR.get(n) ?? '') ?? (hex ? [hex] : fail(TOK[n]?.t.trim() ?? n))))
+        out.push(map.get(`T:${n}`) ?? map.get(LINEAR.get(n) ?? '') ?? (hex ? [hex] : fail(TOK[n]?.t.trim() ?? n)))
         continue
       }
       // The fraction key takes over an operand to its left, so keep them apart.
       const p = r[i - 1]
-      if (n.t === 'frac' && p !== undefined && (isTpl(p) || !['op', '(', ',', ':', '=', 'rel', 'neg', 'fn'].includes(tok(p).c))) out.push('*')
-      out.push(...(map.get(`L:${n.t}`) ?? fail({ logb: 'logarithms with a base', rec: 'recurring decimals' }[n.t as string] ?? TPL[n.t].linear.replace('(', ''))))
+      if (n.t === 'frac' && p !== undefined && (isTpl(p) || !['op', '(', ',', ':', '=', 'rel', 'neg', 'fn'].includes(tok(p).c))) out.push(['*'])
+      out.push(map.get(`L:${n.t}`) ?? fail({ logb: 'logarithms with a base', rec: 'recurring decimals' }[n.t as string] ?? TPL[n.t].linear.replace('(', '')))
       slots(n.s)
     }
   }
   walk(row)
-  while (out.at(-1) === 'RIGHT') out.pop()
+  while (out.at(-1)?.[0] === 'RIGHT') out.pop()
   return out
 }
 

@@ -16,7 +16,7 @@ import { Wiz, type WizOptions } from './machine.ts'
 import { Sheet, SheetUi } from './sheet.ts'
 import { WIZ_DEFAULTS, type App, type Io, type Ui, type WizSettings } from './types.ts'
 import { CoefUi, ErrorUi, FormUi, GridUi, MenuUi, SolutionsUi, type Item, type MenuSpec, type Solution } from './ui.ts'
-import { ContrastUi, DefineUi, HomeUi, PROJECT, PeriodicUi, QrUi, SolverUi, VariableUi, screenText } from './ui880.ts'
+import { APPS_880, ContrastUi, DefineUi, HomeUi, PROJECT, PeriodicUi, QrUi, SolverUi, VariableUi, screenText } from './ui880.ts'
 
 /** What each key does alone and after SHIFT. T: token, L: template. */
 export const KEYS_880: Partial<Record<KeyId, [string, string?]>> = {
@@ -121,6 +121,14 @@ export class Fx880 extends Wiz {
     const a = shift ? keys[1] : keys[0]
     // In Base-N the letters are digits.
     return shift && this.app === 'Base-N' && a && /^T:v[A-F]$/.test(a) ? a.replace('T:v', 'T:h') : a
+  }
+  keysToApp(app: App): KeyId[] {
+    // HOME starts at the app that is open; ◀ and ▶ run on from one line to the next.
+    const at = (x: App) => APPS_880.findIndex((a) => a.app === x)
+    const by = at(app) - at(this.app)
+    const many = (k: KeyId, n: number) => Array<KeyId>(Math.max(0, n)).fill(k)
+    const [down, right] = [Math.trunc(by / 3), by % 3]
+    return ['HOME', ...many('DOWN', down), ...many('UP', -down), ...many('RIGHT', right), ...many('LEFT', -right), 'OK']
   }
   protected open(a: string): boolean {
     const { ui, menu } = this

@@ -212,7 +212,8 @@ class Reader {
   word(out: Row, at: number): boolean {
     const { s, lang } = this
     const constants: { t: string; id?: string }[] = this.opt.wiz ? SCI_CONSTANTS : CONSTANTS
-    const con = constants.findIndex((c) => c.t.length > 1 && s.startsWith(c.t, at) && !/[A-Za-z0-9]/.test(s[at + c.t.length] ?? ''))
+    // A symbol stands alone: "imp" is not i times the proton mass mp.
+    const con = /[A-Za-z]/.test(s[at - 1] ?? '') ? -1 : constants.findIndex((c) => c.t.length > 1 && s.startsWith(c.t, at) && !/[A-Za-z0-9]/.test(s[at + c.t.length] ?? ''))
     if (con >= 0) {
       this.i += constants[con].t.length
       out.push(constants[con].id ?? `const${con + 1}`)
@@ -375,28 +376,30 @@ export function readText(text: string, opt: TextOptions = {}): Row {
 }
 
 /** The keys that enter an expression in Natural Display, starting from an empty line. */
-export function keysFor(row: Row): KeyId[] {
-  const out: KeyId[] = []
+export const keysFor = (row: Row): KeyId[] => keyGroups(row).flat()
+/** The same keys, with those that enter one thing together. */
+export function keyGroups(row: Row): KeyId[][] {
+  const out: KeyId[][] = []
   const walk = (r: Row) => {
     for (const [i, n] of r.entries()) {
       if (!isTpl(n)) {
         const k = tok(n).k
         if (!k) throw new CalcError('Syntax ERROR')
-        out.push(...(k.split(' ') as KeyId[]))
+        out.push(k.split(' ') as KeyId[])
         continue
       }
       // The fraction key takes over an operand to its left, so keep them apart.
       const p = r[i - 1]
-      if (n.t === 'frac' && p !== undefined && (isTpl(p) || !['op', '(', ',', ':', '=', 'neg', 'fn'].includes(tok(p).c))) out.push('*')
-      out.push(...(TPL[n.t].k.split(' ') as KeyId[]))
+      if (n.t === 'frac' && p !== undefined && (isTpl(p) || !['op', '(', ',', ':', '=', 'neg', 'fn'].includes(tok(p).c))) out.push(['*'])
+      out.push(TPL[n.t].k.split(' ') as KeyId[])
       for (const s of n.s) {
         walk(s)
-        out.push('RIGHT')
+        out.push(['RIGHT'])
       }
     }
   }
   walk(row)
-  while (out.at(-1) === 'RIGHT') out.pop()
+  while (out.at(-1)?.[0] === 'RIGHT') out.pop()
   return out
 }
 

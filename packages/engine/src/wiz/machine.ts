@@ -186,6 +186,8 @@ export abstract class Wiz {
   letterKey(l: string): KeyId {
     return l as KeyId
   }
+  /** Keys that open an app, from any screen. */
+  abstract keysToApp(app: App): KeyId[]
   /** Keys that open lists of things to type, with what each does. */
   abstract readonly lists: readonly (readonly [KeyId[], string])[]
   /** Open one of those lists to look through it; undefined when it is not available now. */
