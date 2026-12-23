@@ -85,6 +85,12 @@ export interface ResultState {
   cfmt?: Format['complex']
   base?: true
   mixed?: boolean
+  /** ◀ and ▶ move the decimal point (fx-880BTG). */
+  eng?: boolean
+  /** Changed with the FORMAT menu; OK brings back the first form. */
+  turned?: boolean
+  /** Asked for in decimal form with ≈. */
+  dec?: boolean
   /** True or False, in Verify. */
   text?: string
 }
@@ -98,7 +104,7 @@ export class Shown {
     this.st = st
   }
   static of(m: Wiz, shown: Row, v: Value | Pair, decimal = false, cfmt?: Format['complex']): Shown {
-    const s = new Shown(m, { shown, v, views: [], i: 0, cfmt })
+    const s = new Shown(m, { shown, v, views: [], i: 0, cfmt, dec: decimal })
     s.build(decimal)
     return s
   }
@@ -114,6 +120,68 @@ export class Shown {
   }
   refresh() {
     this.build(false)
+  }
+
+  // The FORMAT menu of the fx-880BTG.
+
+  /** Forms this result can be shown in, by menu text. */
+  formats(): string[] {
+    const { st, m } = this
+    if (st.base || st.text || !st.v) return []
+    if (st.v.k === 'c') return ['Standard', 'Decimal', 'Rectangular Coord', 'Polar Coord']
+    const r = this.real
+    if (!r) return []
+    const q = X.asRat(r.x ?? R.recognise(r.d))
+    const out = ['Standard', 'Decimal']
+    if (m.app === 'Calculate') {
+      if (R.isInt(r) && r.d.gt(0) && r.d.lt(1e10)) out.push('Prime Factor')
+      if (st.views.some((v) => v.kind === 'recurring')) out.push('Recurring Decimal')
+    }
+    if (q && q.d !== 1n && realViews(r, { ...m.format(), mixed: false })[0].kind === 'exact') out.push('Improper Fraction', 'Mixed Fraction')
+    out.push('ENG Notation')
+    if (dmsRow(r.d)) out.push('Sexagesimal')
+    return out
+  }
+  convert(to: string) {
+    const { st } = this
+    switch (to) {
+      case 'Standard':
+        this.build(false)
+        st.i = 0
+        st.over = undefined
+        break
+      case 'Decimal': this.pick('decimal'); break
+      case 'Recurring Decimal': this.pick('recurring'); break
+      case 'Prime Factor': this.factors(); break
+      case 'Rectangular Coord': case 'Polar Coord':
+        st.cfmt = to === 'Polar Coord' ? 'r∠θ' : 'a+bi'
+        this.build(st.i > 0 || !!st.dec)
+        break
+      case 'Improper Fraction': case 'Mixed Fraction': this.setMixed(to === 'Mixed Fraction'); break
+      case 'ENG Notation':
+        this.shift(false)
+        st.eng = true
+        break
+      case 'Sexagesimal': st.over = { kind: 'dms' }; break
+    }
+    st.turned = true
+  }
+  /** Back to the form the result had at first. */
+  reset(): boolean {
+    const { st } = this
+    if (!st.turned) return false
+    st.turned = undefined
+    st.cfmt = undefined
+    this.build(!!st.dec)
+    return true
+  }
+  /** While the decimal point is being moved, the other keys do nothing. */
+  engKey(a: string): boolean {
+    const { st } = this
+    if (!st.eng) return false
+    if (a === 'left' || a === 'right') this.shift(a === 'left')
+    else if (a === 'back' || a === '=' || a === 'ac') st.eng = undefined
+    return true
   }
   /** The value as a single number, where there is one. */
   get real(): Real | undefined {
@@ -228,7 +296,7 @@ export const baseRow = (v: Real, b: Base): Row => [...baseText(BigInt(v.d.toFixe
 /** Pressed right after a result, these continue from Ans. */
 const CONTINUES = new Set(['op', 'post', 'low', 'rel'])
 /** Parts of an expression that SOLVE cannot handle. */
-const unsolvable = (a: Ast): boolean =>
+export const unsolvable = (a: Ast): boolean =>
   a.n === 'fn' ? ['Σ(', 'Π(', 'Pol(', 'Rec('].includes(a.id) || a.args.some(unsolvable)
     : a.n === 'bin' ? a.op === '÷R' || unsolvable(a.a) || unsolvable(a.b)
       : a.n === 'neg' || a.n === 'post' ? unsolvable(a.a) : a.n === 'dms' ? a.p.some(unsolvable) : false
@@ -257,7 +325,7 @@ export class CalcUi implements Ui {
     const { m, ed, res } = this
     const head = m.app === 'Base-N' ? m.baseLabel(m.base) : undefined
     const base = { k: 'calc' as const, head, math: m.mathIn, ...(m.mathIn ? {} : { above: this.above }) }
-    if (res) return { ...base, expr: this.shownRow(), result: res.view(), pan: this.pan }
+    if (res) return { ...base, expr: this.shownRow(), result: res.view(), pan: this.pan, ...(res.st.eng ? { eng: true } : {}) }
     const foot = ed.empty && !this.above.length ? m.footer() : undefined
     return { ...base, expr: ed.root, cursor: ed.cur, shape: ed.shape, ...(foot ? { foot } : {}) }
   }
@@ -303,8 +371,12 @@ export class CalcUi implements Ui {
     else this.ed.home()
   }
 
+  canStore() {
+    return !!this.res?.st.v
+  }
   act(a: string): void {
     const { m, ed } = this
+    if (!m.numbered && this.res?.engKey(a)) return
     if (a === 'ac') return this.blank()
     if (a.startsWith('base:')) {
       m.attempt(() => {
@@ -330,6 +402,14 @@ export class CalcUi implements Ui {
         if (a === 'pgup' || a === 'pgdn') return
         return this.edit(a === 'left' ? 'end' : 'start')
       }
+      if (!m.numbered) {
+        if (a === 'del' || a === 'ins' || a.startsWith('jump')) return
+        if (a === 'undo') return this.edit('end')
+        if (this.res.st.text && this.stmts[0]?.chain?.length === 1 && ['=', 'rel'].includes(TOK[a.slice(2)]?.c)) return this.carry(a.slice(2))
+        this.fresh(CONTINUES.has(TOK[a.slice(2)]?.c) || ['L:frac', 'L:pow', 'x10'].includes(a) || (a === 'L:root' && !m.mathIn))
+        ed.key(a)
+        return
+      }
       let done = false
       const st = { ...this.res.st }
       m.attempt(() => (done = this.res!.act(a)), { ...this.fix(), back: () => {
@@ -339,7 +419,8 @@ export class CalcUi implements Ui {
       if (done || m.ui !== this || a === 'del' || a === 'ins' || a === 'undo' || a.startsWith('jump')) return
       this.fresh(CONTINUES.has(TOK[a.slice(2)]?.c) || a === 'L:frac' || a === 'L:pow' || a === 'x10' || a === 'L:inv')
     }
-    if (ed.empty && (a === 'left' || a === 'right') && m.last && !this.above.length) {
+    if (a === 'back') return m.escape(this)
+    if (ed.empty && (a === 'left' || a === 'right') && m.last && !this.above.length && m.numbered) {
       // After AC the last expression can be brought back.
       ed.load(m.last)
       if (a === 'right') ed.home()
@@ -375,19 +456,19 @@ export class CalcUi implements Ui {
       return this.step(decimal)
     }
     if (this.res && m.resetForm(this.res)) return
-    const st = this.res?.st
-    if (st?.text === 'True' && this.stmts[0]?.chain?.length === 1) {
-      // The right-hand side becomes the left-hand side of the next check.
-      const root = ed.root
-      const at = root.findIndex((n) => typeof n === 'string' && ['=', 'rel'].includes(TOK[n].c))
-      const next = [...cloneRow(root.slice(at + 1)), '=']
-      this.fresh(false)
-      ed.load(next)
-      return
-    }
+    if (m.numbered && this.res?.st.text === 'True' && this.stmts[0]?.chain?.length === 1) return this.carry('=')
     if (ed.empty) return
     if (this.res) this.keepLine()
     this.execute(decimal)
+  }
+
+  /** The right-hand side becomes the left-hand side of the next check. */
+  private carry(rel: string) {
+    const { ed } = this
+    const at = ed.root.findIndex((n) => typeof n === 'string' && ['=', 'rel'].includes(TOK[n].c))
+    const next = [...cloneRow(ed.root.slice(at + 1)), rel]
+    this.fresh(false)
+    ed.load(next)
   }
 
   private vertical(a: 'up' | 'down') {
@@ -457,7 +538,7 @@ export class CalcUi implements Ui {
           m.showCells(v)
           return
         }
-        if (v.k === 'p' && v.kind === '÷R') Object.assign(m.vars, { E: v.a, F: v.b })
+        if (v.k === 'p' && v.kind === '÷R' && m.numbered) Object.assign(m.vars, { E: v.a, F: v.b })
         if (s.rhs && s.ast.n === 'atom') m.vars[s.ast.id[1] as VarName] = v.k === 'p' ? v.a : v
         m.setAns(v.k === 'p' ? v.a : v)
         this.res = Shown.of(m, shown, v, decimal, s.cfmt)
@@ -502,6 +583,11 @@ export class CalcUi implements Ui {
     return ok ? m.ans : undefined
   }
   store(name: VarName) {
+    if (!this.m.numbered) {
+      const v = this.res?.st.v
+      if (v) this.m.vars[name] = v.k === 'p' ? v.a : v
+      return
+    }
     const v = this.settle([`'→`, `v${name}`])
     if (v) this.m.vars[name] = v
   }
@@ -534,7 +620,8 @@ export class CalcUi implements Ui {
       if (!names.length) return run()
       this.again = () => {
         this.res = undefined
-        m.ui = new PromptsUi(m, ed.root, names, run, () => this.blank(), 'run')
+        // The fx-880BTG goes back to the expression, the other model to an empty line.
+        m.ui = new PromptsUi(m, ed.root, names, run, () => (m.numbered ? this.blank() : (m.ui = this)), 'run')
       }
       this.again()
     }, this.fix())
@@ -674,7 +761,7 @@ export class PromptsUi implements Ui {
 }
 
 /** What SOLVE found. */
-class SolvedUi implements Ui {
+export class SolvedUi implements Ui {
   m: Wiz
   private expr: Row
   private name: VarName
@@ -692,8 +779,11 @@ class SolvedUi implements Ui {
     this.quit = quit
   }
   act(a: string) {
-    if (a === 'ac') this.quit()
+    if (a === 'ac' || (a === '=' && !this.m.numbered)) this.quit()
     else if (a === '=' || a === 'solve' || a === 'back') this.next()
+  }
+  canStore() {
+    return true
   }
   store(v: VarName) {
     this.m.vars[v] = this.x

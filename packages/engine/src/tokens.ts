@@ -169,6 +169,8 @@ for (const r of '≠><≥≤') def(r, r, r, 'rel', '')
 def('AtWt', 'AtWt ', 'AtWt ', 'pre', '')
 def('$', '$', '$', 'cell', '')
 def('..', ':', ':', 'cell', '')
+// A cell name that a copied formula has pushed off the sheet.
+def('?', '?', '?', 'cell', '')
 def('MatD', 'MatD', 'MatD', 'atom', '')
 def('VctD', 'VctD', 'VctD', 'atom', '')
 for (const k of SCI_CONSTANTS) def(k.id, k.s, k.t, 'atom', '')

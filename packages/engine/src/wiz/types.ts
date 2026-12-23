@@ -50,6 +50,19 @@ export interface ListCell {
   more?: boolean
   /** Selected, drawn in reverse. */
   on?: boolean
+  /** Cannot be chosen now, drawn in grey. */
+  off?: boolean
+  /** Small picture in front, in Math Box. */
+  icon?: 'dice' | 'coin' | 'line' | 'circle'
+}
+export interface FormField {
+  label: string
+  value: Row
+  on?: boolean
+  /** Between label and value; a colon when left out. */
+  sep?: string
+  /** Leads to a menu. */
+  more?: boolean
 }
 export interface Scroll {
   /** First line shown, lines shown, and all lines. */
@@ -80,14 +93,36 @@ export type WizScreen =
     result?: View
     /** How far the result is scrolled sideways, in characters. */
     pan?: number
+    /** ◀ and ▶ move the decimal point of the result (fx-880BTG). */
+    eng?: boolean
     /** Name of the app, at the bottom of an empty screen. */
     foot?: string[]
     /** Value being asked for by CALC or SOLVE. */
     bar?: { label: string; value: Row; cursor?: Cursor }
   }
-  | { k: 'list'; title: string[]; rows: ListCell[][]; small: boolean; scroll?: Scroll; foot?: string[] }
+  | {
+    k: 'list'
+    title: string[]
+    /** Values above the choices, as when SOLVE asks whether to go on. */
+    pairs?: { label: string; value: Row }[]
+    rows: ListCell[][]
+    small: boolean
+    /** The choices stand at the bottom of the screen. */
+    bottom?: boolean
+    scroll?: Scroll
+    foot?: string[]
+  }
   | { k: 'icons'; icons: { app: App; key?: string; name: string }[]; cur: number; cols: number; scroll?: Scroll; foot?: string }
-  | { k: 'form'; title: string; fields: { label: string; value: Row; on?: boolean }[]; button?: { text: string; on: boolean }; scroll?: Scroll; cursor?: Cursor }
+  | {
+    k: 'form'
+    title: string[]
+    fields: FormField[]
+    /** Characters set aside for the labels. */
+    pad: number
+    button?: { text: string; on: boolean; off?: boolean }
+    scroll?: Scroll
+    cursor?: Cursor
+  }
   | { k: 'values'; title?: string; rows: { label: string; value: Row; on?: boolean; lock?: boolean }[]; cols: number; scroll?: Scroll }
   | {
     k: 'grid'
@@ -95,16 +130,17 @@ export type WizScreen =
     corner?: string
     cols: string[]
     rows: { label: string; cells: string[] }[]
+    /** The current cell; −1 on screens that are only looked at. */
     cur: { r: number; c: number }
     side?: string[]
+    /** Message in place of the value, such as f(x)/g(x):None. */
+    foot?: string
     /** Value or formula of the current cell. */
     value: Row
     /** Name of the current cell, in the spreadsheet. */
     at?: string
     expr: Row
     cursor?: Cursor
-    /** Cells marked as a block. */
-    block?: { r0: number; c0: number; r1: number; c1: number }
   }
   | {
     k: 'coef'
@@ -118,24 +154,48 @@ export type WizScreen =
     expr: Row
     cursor?: Cursor
   }
-  | { k: 'solution'; title: string[]; label: string; result?: View; text?: string; pan?: number }
+  | { k: 'solution'; title: string[]; label: string; result?: View; text?: string; pan?: number; eng?: boolean }
   | { k: 'text'; lines: string[]; small?: boolean; right?: boolean }
   | { k: 'error'; kind: ErrorKind }
-  | { k: 'elements'; z: number }
-  | { k: 'dice'; faces: number[][]; n: number; of: number; sum?: string }
-  | { k: 'coins'; heads: number[]; coins: number; n: number; of: number }
-  | { k: 'line'; items: LinePiece[]; from: number; to: number; scale: number; labels: string[]; unit: number }
-  | { k: 'circle'; kind: 'Unit Circle' | 'Half Circle' | 'Clock'; angle: number; label: string; rows: { label: string; value: Row }[]; more?: boolean }
-  | { k: 'qr'; bits: string[]; text: string; page: number; pages: number }
+  | { k: 'elements'; z: number; symbol: string; weight: string }
+  | {
+    k: 'line'
+    items: LinePiece[]
+    /** The value in the middle and the distance between two marks; eight marks either way. */
+    center: number
+    scale: number
+    /** Numbers under the axis: at both ends and in the middle. */
+    labels: Row[]
+    /** The selected line in words. */
+    text: Row
+  }
+  | {
+    k: 'circle'
+    kind: 'Unit Circle' | 'Half Circle' | 'Clock'
+    /** Angles in degrees; the selected one is drawn bold. */
+    rays: { deg: number; on: boolean }[]
+    /** Name of the selected angle. */
+    label: string
+    /** The time, on the clock. */
+    time?: string
+    rows: { label: string; value: Row }[]
+    /** The selected angle itself. */
+    foot?: { label: string; value: Row }
+    scroll?: Scroll
+  }
+  | { k: 'qr'; bits: string[]; text: string; page: number; pages: number; lines?: string[] }
+  | { k: 'contrast'; level: number }
 
 /** One stretch of a number line. */
 export interface LinePiece {
+  /** Axis A, B or C. */
   row: number
   from?: number
   to?: number
   /** Whether the end itself belongs to it. */
   closedFrom?: boolean
   closedTo?: boolean
+  on: boolean
 }
 
 export interface WizDisplay {
@@ -156,6 +216,8 @@ export interface Ui {
   /** Settings changed while this screen is open. */
   refresh?(): void
   store?(v: VarName): void
+  /** Whether there is a value to store right now (fx-880BTG). */
+  canStore?(): boolean
   /** False on screens where typing a number or a function makes no sense. */
   typing?: boolean
 }

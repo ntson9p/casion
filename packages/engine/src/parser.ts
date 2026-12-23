@@ -361,9 +361,9 @@ export function parseLine(root: Row, opt: ParseOptions = {}): Stmt[] {
         p.i++
         st.chain.push({ rel, ast: p.expr() })
       }
-      // The comparison signs of one chain must point the same way.
+      // The comparison signs of one chain must point the same way, and ≠ does not go with them.
       const signs = st.chain.map((x) => x.rel).join('')
-      if (!st.chain.length || (/[<≤]/.test(signs) && /[>≥]/.test(signs))) p.fail()
+      if (!st.chain.length || [/[<≤]/, /[>≥]/, /≠/].filter((r) => r.test(signs)).length > 1) p.fail()
     } else if (p.cur === '=') {
       p.i++
       st.rhs = p.expr()

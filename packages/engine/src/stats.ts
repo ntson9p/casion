@@ -293,15 +293,32 @@ function binomialTerm(x: number, n: number, p: number): number {
     }
     return v
   }
-  const lf = (k: number) => {
-    if (k < 20) {
-      let f = 1
-      for (let i = 2; i <= k; i++) f *= i
-      return Math.log(f)
-    }
-    return k * Math.log(k) - k + Math.log(2 * Math.PI * k) / 2 + 1 / (12 * k) - 1 / (360 * k ** 3) + 1 / (1260 * k ** 5)
+  if (x === 0) return Math.exp(n * Math.log1p(-p))
+  if (x === n) return Math.exp(n * Math.log(p))
+  return Math.exp(stirling(n) - stirling(x) - stirling(n - x) - deviance(x, n * p) - deviance(n - x, n * (1 - p))) * Math.sqrt(n / (2 * Math.PI * x * (n - x)))
+}
+/** What Stirling's formula leaves out of ln(k!). */
+function stirling(k: number): number {
+  if (k < 16) {
+    let f = 1
+    for (let i = 2; i <= k; i++) f *= i
+    return Math.log(f) - (k * Math.log(k) - k + Math.log(2 * Math.PI * k) / 2)
   }
-  return Math.exp(lf(n) - lf(x) - lf(n - x) + x * Math.log(p) + (n - x) * Math.log1p(-p))
+  return (1 / 12 - (1 / 360 - (1 / 1260 - 1 / 1680 / k ** 2) / k ** 2) / k ** 2) / k
+}
+/** x·ln(x/m) + m − x without losing digits where x is close to m (Loader's method). */
+function deviance(x: number, m: number): number {
+  if (Math.abs(x - m) > 0.1 * (x + m)) return x * Math.log(x / m) + m - x
+  const v = (x - m) / (x + m)
+  let sum = (x - m) * v
+  let e = 2 * x * v
+  for (let j = 1; j < 100; j++) {
+    e *= v * v
+    const next = sum + e / (2 * j + 1)
+    if (next === sum) break
+    sum = next
+  }
+  return sum
 }
 export function binomial(x: Decimal, n: Decimal, p: Decimal, cumulative: boolean): Real {
   const [X, N, P] = [count(x), count(n), p.toNumber()]
@@ -317,20 +334,20 @@ export function poisson(x: Decimal, mu: Decimal, cumulative: boolean): Real {
   if (M < 0) throw argError()
   if (X > 1e6) throw mathError()
   const term = (k: number) => {
-    let v = 1
-    let left = M
-    for (let i = 1; i <= k; i++) {
-      v *= M / i
-      while (v > 1e200 && left > 100) v *= Math.exp(-100), left -= 100
-    }
-    while (left > 700) v *= Math.exp(-700), left -= 700
-    return v * Math.exp(-left)
+    if (M === 0) return k ? 0 : 1
+    if (k > 170 || M > 700) return k ? Math.exp(-stirling(k) - deviance(k, M)) / Math.sqrt(2 * Math.PI * k) : Math.exp(-M)
+    let v = Math.exp(-M / 2)
+    for (let i = 1; i <= k; i++) v *= M / i
+    return v * Math.exp(-M / 2)
   }
   if (!cumulative) return num(term(X))
+  // Add from the largest term outwards until nothing more counts.
+  const top = Math.min(X, Math.floor(M))
   let s = 0
-  let t = term(0)
-  for (let i = 0; i <= X; i++) {
-    if (i) t = t > 0 ? (t * M) / i : term(i)
+  for (let i = top, t = term(top); i >= 0 && t > s * 1e-18; i--) (s += t), (t *= i / M)
+  for (let i = top + 1, t = term(top); i <= X; i++) {
+    t *= M / i
+    if (t < s * 1e-18) break
     s += t
   }
   return num(Math.min(1, s))

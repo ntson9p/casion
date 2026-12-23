@@ -5,6 +5,7 @@ import * as V from '../values.ts'
 import type { Value } from '../values.ts'
 import { CalcError, type ErrorKind } from '../errors.ts'
 import { digitsOf } from '../display.ts'
+import { cloneRow } from '../editor.ts'
 import { firstView, realViews } from '../format.ts'
 import { inequality, type Rel, type Root } from '../solve.ts'
 import type { Row, VarName } from '../tokens.ts'
@@ -22,12 +23,17 @@ export interface Item {
   go: () => void
   /** Leads to another menu. */
   more?: boolean
+  /** Without the ▶ that usually says so. */
+  quiet?: boolean
   /** Shown as a round button on the fx-880BTG: whether it is the present choice. The menu stays open. */
   radio?: () => boolean
   /** Present value, written after the name (fx-880BTG). */
   value?: () => string
   /** Key that picks it on the fx-580VN X, when not its number on the page. */
   key?: string
+  /** Shown but not available. */
+  off?: boolean
+  icon?: ListCell['icon']
 }
 export interface MenuSpec {
   title?: string[]
@@ -44,9 +50,18 @@ export interface MenuSpec {
   /** Where the cursor starts (880). */
   at?: number
   foot?: string[]
+  /** Values shown above the choices. */
+  pairs?: { label: string; value: Row }[]
+  /** What AC does, when it does not simply close the menu. */
+  ac?: () => void
+  /** The choices stand at the bottom of the screen. */
+  bottom?: boolean
+  /** A message rather than a menu: the status line stays lit. */
+  message?: boolean
 }
 const KEYS = '123456789ABCDEFMx'
 
+/** A menu lies over the screen, or on the fx-880BTG is itself the first screen of an app. */
 export class MenuUi implements Ui {
   m: Wiz
   spec: MenuSpec
@@ -62,7 +77,7 @@ export class MenuUi implements Ui {
     this.follow()
   }
   private get show() {
-    return this.spec.show ?? 4 - (this.spec.title?.length ?? 0)
+    return this.spec.show ?? 4 - (this.spec.title?.length ?? 0) - (this.spec.pairs?.length ?? 0)
   }
   private get page() {
     return this.spec.rows.slice(this.top, this.top + this.show)
@@ -94,7 +109,8 @@ export class MenuUi implements Ui {
     }
     switch (a) {
       case 'ac':
-        if (!spec.fixed) m.menu = undefined
+        if (spec.ac) spec.ac()
+        else if (!spec.fixed) m.menu = undefined
         return
       case 'back': return this.back()
       case 'up': this.r = (this.r - 1 + n) % n; break
@@ -115,14 +131,18 @@ export class MenuUi implements Ui {
     this.follow()
   }
   private back() {
-    if (this.parent) this.m.menu = this.parent
-    else if (this.m.numbered) return
+    const { m } = this
+    if (this.parent) {
+      if (m.menu) m.menu = this.parent
+      else m.ui = this.parent
+    } else if (this.m.numbered) return
     else if (this.spec.back) this.spec.back()
     else this.m.menuBack()
   }
   private choose(it: Item) {
     const { m } = this
-    if (it.radio && !m.numbered) return it.go()
+    if (it.off) return
+    if (it.radio && !it.more && !m.numbered) return it.go()
     if (m.menu === this && !it.more) m.menu = undefined
     m.opener = it.more ? this : undefined
     it.go()
@@ -137,10 +157,10 @@ export class MenuUi implements Ui {
     const cells = (row: Item[], r: number): ListCell[] =>
       row.map((it, c) => ({
         text: m.t(it.text) + (it.value ? it.value() : ''), ...(keys ? { key: keys.get(it) } : {}), ...(!it.radio || keys ? {} : { radio: it.radio() }),
-        ...(it.more && !keys ? { more: true } : {}), ...(!keys && this.top + r === this.r && c === this.c ? { on: true } : {}),
+        ...(it.more && !it.quiet && !keys ? { more: true } : {}), ...(it.off ? { off: true } : {}), ...(it.icon ? { icon: it.icon } : {}), ...(!keys && this.top + r === this.r && c === this.c ? { on: true } : {}),
       }))
     return {
-      k: 'list', title: (spec.title ?? []).map((t) => m.t(t)), rows: this.page.map(cells).map((r) => r.filter((c) => c.text)).filter((r) => r.length), small: !!spec.small, foot: spec.foot?.map((t) => m.t(t)),
+      k: 'list', title: (spec.title ?? []).map((t) => m.t(t)), ...(spec.pairs ? { pairs: spec.pairs } : {}), rows: this.page.map(cells).map((r) => r.filter((c) => c.text)).filter((r) => r.length), small: !!spec.small, ...(spec.bottom ? { bottom: true } : {}), foot: spec.foot?.map((t) => m.t(t)),
       scroll: scroll(this.top, this.show, spec.rows.length),
     }
   }
@@ -199,14 +219,37 @@ function tried(ui: Ui & { m: Wiz }, ed: Line | undefined, f: () => void) {
 
 // ---------------------------------------------------------------- forms
 
+export interface Field {
+  label: string
+  /** The label is a symbol and stays as it is in every language. */
+  raw?: boolean
+  sep?: string
+  get: () => Real | Row | undefined
+  /** Take a value that was typed. */
+  set?: (v: Real) => void
+  /** Take what was typed as it stands. */
+  take?: (typed: Row) => void
+  /** Text that OK opens for editing. */
+  edit?: () => Row
+  /** Menu that OK opens. */
+  more?: () => void
+}
 export interface FormSpec {
-  title: string
-  /** `raw` labels are symbols and stay as they are in every language. */
-  fields: { label: string; raw?: boolean; get: () => Real | undefined; set: (v: Real) => void }[]
+  title: string[]
+  fields: Field[]
   done: () => void
   ac: () => void
+  /** What BACK does, when not the same as AC. */
+  back?: () => void
+  del?: (i: number) => void
   /** Text of the last line on the fx-880BTG, such as Execute. */
   button?: string
+  /** Whether the button is out of use for now. */
+  off?: () => boolean
+  /** Width of the labels in characters. */
+  pad?: number
+  /** Signs in the status line. */
+  marks?: string[]
 }
 /** Pages of a menu that are not full: later lines start on a new page. */
 export const paged = (pages: Item[][][], show = 4): Item[][] => pages.flatMap((p, i) => (i < pages.length - 1 ? [...p, ...Array.from({ length: Math.max(0, Math.ceil(p.length / show) * show - p.length) }, () => [])] : p))
@@ -217,10 +260,13 @@ export class FormUi implements Ui {
   spec: FormSpec
   i = 0
   ed = new Line(false)
-  typing = true
   constructor(m: Wiz, spec: FormSpec) {
     this.m = m
     this.spec = spec
+  }
+  get typing() {
+    const f = this.spec.fields[this.i]
+    return !!f && !!(f.set || f.take)
   }
   private get button() {
     return this.m.numbered ? undefined : (this.spec.button ?? 'Execute')
@@ -228,47 +274,62 @@ export class FormUi implements Ui {
   private get count() {
     return this.spec.fields.length + (this.button ? 1 : 0)
   }
+  private get shut() {
+    return !!this.button && !!this.spec.off?.()
+  }
+  private step(by: number) {
+    do this.i = (this.i + by + this.count) % this.count
+    while (this.i === this.spec.fields.length && this.shut)
+  }
   act(a: string) {
     const { ed, spec, m } = this
     const n = spec.fields.length
-    if (a === 'ac' || a === 'back') return ed.empty ? spec.ac() : ed.clear()
+    const f = spec.fields[this.i]
+    if (a === 'ac' || a === 'back') return !ed.empty ? ed.clear() : a === 'back' && spec.back ? spec.back() : spec.ac()
     if (a === '=' || a === 's=') {
       if (!ed.empty) {
         return tried(this, ed, () => {
-          spec.fields[this.i].set(m.realOf(ed.root))
+          if (f.take) f.take(cloneRow(ed.root))
+          else f.set!(m.realOf(ed.root))
           ed.clear()
-          if (this.i < this.count - 1) this.i++
+          if (this.i < this.count - 1) this.step(1)
         })
       }
-      if (this.i < this.count - 1) this.i++
+      if (f?.more) return f.more()
+      if (f?.edit) return ed.load(f.edit(), 'start')
+      if (this.i < this.count - 1) this.step(1)
       else tried(this, undefined, spec.done)
       return
     }
     if (a === 'up' || a === 'down') {
       if (!ed.empty) return a === 'up' ? ed.home() : ed.end()
-      this.i = (this.i + (a === 'up' ? -1 : 1) + this.count) % this.count
-      return
+      return this.step(a === 'up' ? -1 : 1)
     }
-    if (this.i >= n || (ed.empty && !/^[TL]:|^x10$|^undo$/.test(a))) return
+    if (ed.empty && a === 'right' && f?.more) return f.more()
+    if (ed.empty && a === 'del' && this.i < n) return spec.del?.(this.i)
+    if (!this.typing || (ed.empty && !/^[TL]:|^x10$|^undo$/.test(a))) return
     ed.key(a)
   }
   marks() {
     const n = this.spec.fields.length
-    return this.m.numbered && n > 3 ? [...(this.i < 3 ? ['▼'] : []), ...(this.i >= 3 ? ['▲'] : [])] : []
+    return this.m.numbered && n > 3 ? [...(this.i < 3 ? ['▼'] : []), ...(this.i >= 3 ? ['▲'] : [])] : (this.spec.marks ?? [])
   }
   screen(): WizScreen {
     const { spec, m, ed } = this
     const fields = spec.fields.map((f, i) => {
       const v = f.get()
       const typed = i === this.i && !ed.empty
-      return { label: f.raw ? f.label : m.t(f.label), value: typed ? ed.root : v ? m.plainRow(v) : [], ...(i === this.i ? { on: true } : {}) }
+      return {
+        label: f.raw ? f.label : m.t(f.label), value: typed ? ed.root : !v ? [] : Array.isArray(v) ? v : m.plainRow(v),
+        ...(i === this.i ? { on: true } : {}), ...(f.sep ? { sep: f.sep } : {}), ...(f.more ? { more: true } : {}),
+      }
     })
-    const show = 3
+    const show = 4 - spec.title.length
     const at = Math.max(0, this.i - show + 1)
     const all = this.count
     return {
-      k: 'form', title: m.t(spec.title), fields: fields.slice(at, at + show), ...(ed.empty ? {} : { cursor: ed.cur }), scroll: m.numbered ? undefined : scroll(at, show, all),
-      ...(this.button && at + show >= all ? { button: { text: m.t(this.button), on: this.i === spec.fields.length } } : {}),
+      k: 'form', title: spec.title.map((t) => m.t(t)), fields: fields.slice(at, at + show), pad: spec.pad ?? Math.max(...fields.map((f) => [...f.label].length)), ...(ed.empty ? {} : { cursor: ed.cur }), scroll: m.numbered ? undefined : scroll(at, show, all),
+      ...(this.button && at + show >= all ? { button: { text: m.t(this.button), on: this.i === spec.fields.length, ...(this.shut ? { off: true } : {}) } } : {}),
     }
   }
 }
@@ -295,11 +356,10 @@ export class ValuesUi implements Ui {
     this.show = title ? 5 : 6
   }
   act(a: string) {
-    const step = this.m.numbered || a.startsWith('pg') ? this.show : 1
-    const last = this.m.numbered ? Math.floor((this.rows.length - 1) / this.show) * this.show : Math.max(0, this.rows.length - this.show)
-    if (a === 'down' || a === 'pgdn') this.top = Math.min(last, this.top + step)
-    else if (a === 'up' || a === 'pgup') this.top = Math.max(0, this.top - step)
-    else if (a === 'ac' || a === 'back' || a === '=' || a === 'left') this.quit()
+    const last = Math.floor((this.rows.length - 1) / this.show) * this.show
+    if (a === 'down' || a === 'pgdn') this.top = Math.min(last, this.top + this.show)
+    else if (a === 'up' || a === 'pgup') this.top = Math.max(0, this.top - this.show)
+    else if (a === 'ac' || a === 'back' || (this.m.numbered && (a === '=' || a === 'left'))) this.quit()
   }
   marks() {
     return this.m.numbered ? ['◀'] : []
@@ -307,11 +367,15 @@ export class ValuesUi implements Ui {
   get values() {
     return this.rows
   }
+  /** A number has room for twelve characters, its sign included; further digits are left out. */
+  private fit(row: Row): Row {
+    return row.some((n) => typeof n !== 'string' || !/^[\d.,]$|^neg$/.test(n)) ? row : row.slice(0, 12)
+  }
   screen(): WizScreen {
     const { m } = this
     return {
       k: 'values', title: this.title, cols: 1, scroll: scroll(this.top, this.show, this.rows.length),
-      rows: this.rows.slice(this.top, this.top + this.show).map(({ label, v }) => ({ label, value: v === undefined ? [] : typeof v === 'string' ? [`'${v}`] : m.plainRow(v) })),
+      rows: this.rows.slice(this.top, this.top + this.show).map(({ label, v }) => ({ label, value: v === undefined ? [] : typeof v === 'string' ? [`'${v}`] : this.fit(m.plainRow(v)) })),
     }
   }
 }
@@ -353,7 +417,12 @@ export class SolutionsUi implements Ui {
     const { v } = this.items[this.i]
     if (v) this.m.vars[name] = v
   }
+  canStore() {
+    return !!this.items[this.i].v
+  }
   act(a: string) {
+    if (!this.m.numbered && this.shown?.engKey(a)) return
+    if (a === 'back' && !this.m.numbered && this.i > 0) return this.go(this.i - 1)
     if (a === 'ac' || a === 'back') return this.back()
     if (a === 'down' && this.i < this.items.length - 1) return this.go(this.i + 1)
     if (a === 'up' && this.i > 0) return this.go(this.i - 1)
@@ -374,7 +443,7 @@ export class SolutionsUi implements Ui {
   screen(): WizScreen {
     const it = this.items[this.i]
     if (it.text) return { k: 'solution', title: [], label: '', text: this.m.t(it.text) }
-    return { k: 'solution', title: it.title.map((t) => this.m.t(t)), label: it.label, result: this.shown!.view(), pan: this.pan }
+    return { k: 'solution', title: it.title.map((t) => this.m.t(t)), label: it.label, result: this.shown!.view(), pan: this.pan, ...(this.shown!.st.eng ? { eng: true } : {}) }
   }
 }
 
@@ -457,6 +526,7 @@ export interface GridSpec {
   /** When above zero, one blank row follows the data, up to this many rows. */
   open: number
   get: (r: number, c: number) => Real | string | undefined
+  /** May open another screen, such as one saying True or False. */
   put?: (r: number, c: number, v: Real) => void
   /** Columns that can be typed into. */
   editable?: (r: number, c: number) => boolean
@@ -469,6 +539,14 @@ export interface GridSpec {
   back?: (g: GridUi) => void
   other?: (a: string, g: GridUi) => boolean | void
   store?: (v: VarName, g: GridUi) => void
+  /** Message in place of the value of an empty cell. */
+  foot?: (g: GridUi) => string | undefined
+  /** Text in front of a row, when not its number. */
+  label?: (r: number) => string
+  /** Only looked at: no cell is selected. */
+  view?: boolean
+  /** The one column the cursor stays in. */
+  only?: number
 }
 /** Editor for lists of data, matrices and tables: four rows at a time. */
 export class GridUi implements Ui {
@@ -483,6 +561,7 @@ export class GridUi implements Ui {
   constructor(m: Wiz, spec: GridSpec) {
     this.m = m
     this.spec = spec
+    this.c = spec.only ?? 0
   }
   private get height() {
     const n = this.spec.rows()
@@ -514,6 +593,9 @@ export class GridUi implements Ui {
     const v = this.value
     if (v !== undefined && typeof v !== 'string') this.m.vars[name] = v
   }
+  canStore() {
+    return this.ed.empty && !this.spec.view && typeof this.value === 'object'
+  }
   act(a: string) {
     const { ed, m, spec } = this
     if (!ed.empty) {
@@ -531,6 +613,12 @@ export class GridUi implements Ui {
       return
     }
     if (spec.other?.(a, this)) return
+    if (spec.view && (a === 'up' || a === 'down')) {
+      // Without a cursor the arrows scroll.
+      this.r = a === 'up' ? Math.max(0, this.top - 1) : Math.min(this.height - 1, this.top + 4)
+      return
+    }
+    if (spec.only !== undefined && (a === 'left' || a === 'right')) return
     switch (a) {
       case 'ac': return spec.ac(this)
       case 'back': return (spec.back ?? spec.ac)(this)
@@ -552,7 +640,7 @@ export class GridUi implements Ui {
     const { spec, m } = this
     const h = this.height
     this.r = Math.min(this.r, h - 1)
-    const wide = spec.cols.length > 3 ? 3 : spec.cols.length
+    const wide = Math.min(4, spec.cols.length)
     const show = 4
     this.top = Math.max(Math.min(this.top, this.r, Math.max(0, h - show)), this.r - show + 1, 0)
     const w = spec.style === 'matrix' ? 4 : wide
@@ -560,11 +648,12 @@ export class GridUi implements Ui {
     const cols = spec.cols.slice(this.left, this.left + w)
     const n = spec.style === 'bars' ? show : Math.min(show, h)
     const v = this.value
+    const foot = this.ed.empty ? spec.foot?.(this) : undefined
     return {
-      k: 'grid', style: spec.style, corner: spec.corner, side: spec.side?.map((t) => m.t(t)), cols,
-      rows: Array.from({ length: n }, (_, i) => ({ label: String(this.top + i + 1), cells: cols.map((_, j) => cellText(m, spec.get(this.top + i, this.left + j))) })),
-      cur: { r: this.r - this.top, c: this.c - this.left },
-      value: this.ed.empty ? cellValue(m, v) : [], expr: this.ed.root, ...(this.ed.empty ? {} : { cursor: this.ed.cur }),
+      k: 'grid', ...(foot ? { foot } : {}), style: spec.style, corner: spec.corner, side: spec.side?.map((t) => m.t(t)), cols,
+      rows: Array.from({ length: n }, (_, i) => ({ label: spec.label ? (this.top + i < h ? spec.label(this.top + i) : '') : String(this.top + i + 1), cells: cols.map((_, j) => cellText(m, this.top + i < spec.rows() ? spec.get(this.top + i, this.left + j) : undefined)) })),
+      cur: spec.view ? { r: -1, c: -1 } : { r: this.r - this.top, c: this.c - this.left },
+      value: this.ed.empty && !spec.view ? cellValue(m, v) : [], expr: this.ed.root, ...(this.ed.empty ? {} : { cursor: this.ed.cur }),
     }
   }
 }
@@ -591,8 +680,9 @@ export interface CoefSpec {
   /** Signs in the status line. */
   marks?: string[]
   solve: (k: Real[][], g: CoefUi) => void
-  /** Extra keys, such as OPTN and TOOLS menus, are handled by the app. */
+  /** What AC sets every coefficient to. */
   acSets?: number
+  back?: () => void
 }
 /** Coefficients written into the equation they belong to. */
 export class CoefUi implements Ui {
@@ -621,6 +711,9 @@ export class CoefUi implements Ui {
   store = (name: VarName) => {
     this.m.vars[name] = this.k[this.r][this.c]
   }
+  canStore() {
+    return this.ed.empty
+  }
   marks() {
     return this.spec.marks ?? []
   }
@@ -646,7 +739,7 @@ export class CoefUi implements Ui {
     }
     switch (a) {
       case 'ac': return this.reset()
-      case 'back': return m.menuBack()
+      case 'back': return this.spec.back?.()
       case '=': return tried(this, undefined, () => this.spec.solve(this.k, this))
       case 'left':
         if (this.c > 0) this.c--

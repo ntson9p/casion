@@ -159,9 +159,8 @@ export function polySolutions(m: Wiz, k: Real[]): Solution[] {
   if (q) items.push(...(['x', 'y'] as const).map((c) => ({ title: [`${q.kind.slice(0, 3)} of y=${POLY[2]}`], label: `${c}=`, v: q[c] })))
   if (n === 3) {
     const t = turningPoints(k[0], k[1], k[2], k[3])
-    if (!t) {
-      if (!m.numbered) items.push({ title: [], label: '', text: 'No Local Max/Min' })
-    } else for (const w of ['max', 'min'] as const) items.push(...(['x', 'y'] as const).map((c) => ({ title: [`Local ${w === 'max' ? 'Max' : 'Min'} of`, `y=${POLY[3]}`], label: `${c}=`, v: t[w][c] })))
+    if (!t) items.push({ title: [], label: '', text: 'No Local Max/Min' })
+    else for (const w of ['max', 'min'] as const) items.push(...(['x', 'y'] as const).map((c) => ({ title: [`Local ${w === 'max' ? 'Max' : 'Min'} of`, `y=${POLY[3]}`], label: `${c}=`, v: t[w][c] })))
   }
   return items
 }
@@ -212,7 +211,7 @@ const distField = (vals: DistValues, v: string) => ({ label: v, raw: true, get: 
 /** Form for one value, and its result. `order` is how the model lists the parameters. */
 export function distForm(m: Wiz, d: Dist, vals: DistValues, order: string[], ac: () => void): FormUi {
   const form: FormUi = new FormUi(m, {
-    title: d.name, fields: order.map((v) => distField(vals, v)), ac,
+    title: [d.name], fields: order.map((v) => distField(vals, v)), ac,
     done: () => {
       const v = d.f(d.vars.map((k) => vals[k]))
       m.setAns(v)
@@ -242,7 +241,7 @@ export class DistListUi implements Ui {
       f(...a)
     }
     this.form = new FormUi(m, {
-      title: d.name, fields: d.vars.slice(1).map((v) => distField(vals, v)), ac: () => (m.ui = this),
+      title: [d.name], fields: d.vars.slice(1).map((v) => distField(vals, v)), ac: () => (m.ui = this),
       done: () => {
         const par = d.vars.slice(1).map((v) => vals[v])
         // A parameter outside its range is an error; a value of x outside it only spoils its own row.
@@ -317,7 +316,7 @@ export function tableValue(m: Wiz, ast: Ast | undefined, x: Real): Real | string
     const v = evaluate(ast, { ...c, vars: { ...c.vars, x } })
     return v.k === 'r' ? v : 'ERROR'
   } catch (e) {
-    if (e instanceof CalcError && ['Math ERROR', 'Argument ERROR'].includes(e.kind)) return 'ERROR'
+    if (e instanceof CalcError && ['Math ERROR', 'Argument ERROR', 'Not Defined', 'Circular ERROR'].includes(e.kind)) return 'ERROR'
     throw e
   }
 }

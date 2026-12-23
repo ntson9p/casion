@@ -434,12 +434,15 @@ function calculus(id: string, args: Ast[], c: Ctx): Value {
     return s
   }
   const [a, b, t] = args.slice(1).map((x) => real(evaluate(x, c)))
+  // The fx-880BTG works to more digits and lets the user ask for more.
+  const fine = c.C === R.D23
+  if (fine && [id === 'd/dx(' ? b : t].some((x) => x && x.d.lt('1e-22'))) throw mathError()
   if (id === 'd/dx(') {
     if (b && b.d.lte(0)) throw mathError()
     return derivative(args[0], a, c)
   }
   if (t && t.d.lte(0)) throw mathError()
-  return integral(args[0], a, b, t ? t.d.toNumber() : 1e-5, c)
+  return integral(args[0], a, b, t ? t.d.toNumber() : fine ? 1e-10 : 1e-5, c)
 }
 
 export function derivative(f: Ast, at: Real, c: Ctx, name: VarName = xName(c)): Real {

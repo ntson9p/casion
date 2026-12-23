@@ -214,7 +214,11 @@ export class Fx580 extends Wiz {
       this.tab = tableDefaults()
       this.enter('Calculate')
     }
-    const memory = () => this.clearMemory()
+    const memory = () => {
+      this.clearMemory()
+      // An editor for a matrix or vector that is gone has nothing left to show.
+      if (this.ui instanceof GridUi && ['Matrix', 'Vector'].includes(this.app)) this.start(this.app)
+    }
     this.openMenu({ title: ['Reset?'], rows: [ask('Setup Data', setup), ask('Memory', memory), ask('Initialize All', () => (memory(), setup()))] })
   }
 
@@ -558,7 +562,7 @@ export class TableUi implements Ui {
       const cols: ('f' | 'g')[] = g ? ['f', 'g'] : ['f']
       const max = m.set.table === 'fg' ? 30 : 45
       m.ui = new FormUi(m, {
-        title: 'Table Range', fields: rangeFields(m.tab), ac: this.home,
+        title: ['Table Range'], fields: rangeFields(m.tab), ac: this.home,
         done: () => {
           const xs = tableRows(m.tab, max)
           const grid = tableGrid(m, m.tab, { f, g }, { ac: this.home, max, cols })

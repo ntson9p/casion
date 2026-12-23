@@ -340,11 +340,13 @@ export function keysFor(row: Row): KeyId[] {
 /** Rewrite templates as one-line input, for modes that only have Linear Display. */
 export function toLinear(row: Row): Row {
   const group = (r: Row): Row => (r.every((n) => typeof n === 'string' && ['dig', 'atom'].includes(tok(n).c)) && r.length ? r : ['(', ...r, ')'])
+  // A lone root closes with its own bracket.
+  const part = (r: Row, lin: Row): Row => (r.length === 1 && isTpl(r[0]) && ['sqrt', 'cbrt'].includes(r[0].t) ? lin : group(lin))
   return row.flatMap((n): Row => {
     if (!isTpl(n)) return [n]
     const s = n.s.map(toLinear)
     switch (n.t) {
-      case 'frac': return [...group(s[0]), '⌟', ...group(s[1])]
+      case 'frac': return [...part(n.s[0], s[0]), '⌟', ...part(n.s[1], s[1])]
       case 'mixed': return [...group(s[0]), '⌟', ...group(s[1]), '⌟', ...group(s[2])]
       case 'root': return [...group(s[0]), 'ˣ√(', ...s[1], ')']
       case 'pow': return ['^(', ...s[0], ')']

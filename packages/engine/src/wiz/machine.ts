@@ -207,6 +207,7 @@ export abstract class Wiz {
     if (this.open(a)) return
     if (this.menu) return this.menu.act(a)
     if (a.startsWith('T:') && !this.allowed(a.slice(2))) return
+    if (this.app === 'Base-N' && (a.startsWith('L:') || a === 'x10')) return
     this.ui.act(a)
   }
   /** False for keys that do nothing in the current app. */
@@ -257,7 +258,10 @@ export abstract class Wiz {
   protected abstract start(app: App): void
 
   openMenu(spec: MenuSpec) {
-    this.menu = new MenuUi(this, spec, this.opener)
+    const menu = new MenuUi(this, spec, this.opener)
+    // A menu that is the screen itself leads to others of its kind.
+    if (this.opener && this.ui === this.opener) this.ui = menu
+    else this.menu = menu
   }
   /** BACK on the outermost menu. */
   menuBack() {
@@ -265,6 +269,8 @@ export abstract class Wiz {
   }
   /** Show a matrix or vector result. */
   abstract showCells(v: V.Mat | V.Vct): void
+  /** BACK on a calculation screen without a result (fx-880BTG). */
+  escape(_ui: CalcUi) {}
   /** Tell the open screen that a setting has changed. */
   changed() {
     this.ui.refresh?.()
@@ -302,8 +308,9 @@ export abstract class Wiz {
   }
   /** For programs: every value of the table on screen, including rows scrolled out of sight. */
   table(): (Real | string | undefined)[][] | undefined {
-    if (!(this.ui instanceof GridUi)) return undefined
-    const { spec } = this.ui
+    const grid = (this.ui as { grid?: Ui }).grid ?? this.ui
+    if (!(grid instanceof GridUi)) return undefined
+    const { spec } = grid
     return this.within(() => Array.from({ length: spec.rows() }, (_, r) => spec.cols.map((_, c) => spec.get(r, c))))
   }
 

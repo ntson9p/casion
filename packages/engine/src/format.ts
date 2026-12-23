@@ -51,7 +51,7 @@ function mixedLen({ n, d }: Rat): number {
 }
 
 /** a/b or a b/c, or undefined when it needs more than ten digits. */
-export function fractionRow(q: Rat, math: boolean, mixed: boolean): Row | undefined {
+export function fractionRow(q: Rat, math: boolean, mixed: boolean, wiz = false): Row | undefined {
   if (q.d === 1n) return digits(q.n.toString())
   const a = q.n < 0n ? -q.n : q.n
   const [w, r] = [a / q.d, a % q.d]
@@ -61,7 +61,8 @@ export function fractionRow(q: Rat, math: boolean, mixed: boolean): Row | undefi
     if (mixedLen(q) > 10) return undefined
     return math ? [...minus, { t: 'mixed', s: [s(w), s(r), s(q.d)] }] : [...minus, ...s(w), '⌟', ...s(r), '⌟', ...s(q.d)]
   }
-  if (len(a) + len(q.d) + 1 > 10) return undefined
+  // The newer guides count the digits of the mixed number: 123457⌟123456 is 1⌟1⌟123456.
+  if ((wiz ? mixedLen(q) : len(a) + len(q.d) + 1) > 10) return undefined
   return math ? [...minus, { t: 'frac', s: [s(a), s(q.d)] }] : [...minus, ...s(a), '⌟', ...s(q.d)]
 }
 
@@ -134,7 +135,7 @@ export function realViews(v: Real, f: Format): View[] {
   if (q) {
     if (q.d === 1n) return [dec]
     const out: View[] = []
-    const row = fractionRow(q, f.math, f.mixed)
+    const row = fractionRow(q, f.math, f.mixed, f.wiz)
     if (row) out.push({ kind: 'exact', row })
     const rec = f.recurring ? recurringRow(q) : undefined
     if (rec) out.push({ kind: 'recurring', row: rec })
@@ -159,15 +160,28 @@ const joinComplex = (a: Row | undefined, b: Row): Row => {
   return i[0] === 'neg' ? [...a, '-', ...i.slice(1)] : [...a, '+', ...i]
 }
 
+/** Two parts with a root and the same denominator become one fraction, as in (−3+√23 𝑖)/4. */
+function jointRow(v: V.Cx): Row | undefined {
+  const [a, b] = [exactOf(v.re), exactOf(v.im)]
+  if (!a?.t.length || !b?.t.length || a.pi || b.pi || ![...a.t, ...b.t].some((t) => t.r !== 1)) return undefined
+  const den = (x: Exact) => x.t.reduce((s, { q }) => (s * q.d) / X.gcdBig(s, q.d), 1n)
+  const g = den(a)
+  if (g === 1n || den(b) !== g) return undefined
+  const times = (x: Exact): Exact => ({ ...x, t: x.t.map(({ q, r }) => ({ q: { n: (q.n * g) / q.d, d: 1n }, r })) })
+  const [s, t] = [surdRow(times(a)), surdRow(times(b))]
+  return s && t && surdRow(a) && surdRow(b) ? [{ t: 'frac', s: [joinComplex(s, t), digits(g.toString())] }] : undefined
+}
+
 /** Forms of a complex result: exact, then decimal. */
 export function complexViews(v: V.Cx, f: Format): View[] {
   const polar = f.complex === 'r∠θ'
+  const joint = f.joint && !polar && f.math ? jointRow(v) : undefined
   const [p, q] = polar ? [V.cAbs(v), V.cArg(v, f.angle)] : [v.re, v.im]
   const [a, b] = [realViews(p, { ...f, recurring: false }), realViews(q, { ...f, recurring: false })]
   const make = (i: number): View => {
     const [s, t] = [a.at(i)!.row, b.at(i)!.row]
     const row = polar ? [...s, '∠', ...t] : joinComplex(R.isZero(p) ? undefined : s, t)
-    if (f.math) return { kind: i ? 'decimal' : 'exact', row }
+    if (f.math) return { kind: i ? 'decimal' : 'exact', row: (!i && joint) || row }
     return { kind: i ? 'decimal' : 'exact', row: polar ? s : R.isZero(p) ? ['0'] : s, below: { label: '', row: polar ? ['∠', ...t] : [...t, 'i'] } }
   }
   return a.length === 1 && b.length === 1 ? [make(-1)] : [make(0), make(-1)]
