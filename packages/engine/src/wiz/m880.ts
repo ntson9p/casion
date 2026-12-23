@@ -676,7 +676,7 @@ export class Fx880 extends Wiz {
     const v = { ...tab }
     const back = () => (this.ui = ui)
     this.ui = new FormUi(this, {
-      title: ['Table Range'], button: 'Execute', ac: back, back, fields: rangeFields(v),
+      title: ['Table Range'], indent: true, button: 'Execute', ac: back, back, fields: rangeFields(v),
       done: () => {
         const xs = tableRows(v, this.tableMax)
         Object.assign(tab, { start: v.start, end: v.end, step: v.step, rows: xs.map((x) => ({ x })) })
@@ -734,7 +734,7 @@ export class Fx880 extends Wiz {
       return evaluate(s.ast, { ...this.ctx(), mode: this.set.eqComplex ? 'CMPLX' : 'EQN' })
     }
     const form: FormUi = new FormUi(this, {
-      title, button: 'Execute', ac: () => {}, back: () => (this.ui = back), off: () => typed.some((t) => !t.length), marks: this.polyMarks(),
+      title, pad: 2, button: 'Execute', ac: () => {}, back: () => (this.ui = back), off: () => typed.some((t) => !t.length), marks: this.polyMarks(),
       fields: labels.map((label, i) => ({ label, raw: true, get: () => typed[i], take: (t: Row) => {
         value(t)
         typed[i] = t

@@ -200,10 +200,10 @@ export class Fx580 extends Wiz {
   }
 
   private openReset() {
-    const ask = (name: string, f: () => void): Item[] => [{ text: name, go: () => (this.menu = new TextUi(['Reset OK?', `  ${this.t(name)}`, '[=]  :Yes', '[AC] :Cancel'], {
+    const ask = (name: string, f: () => void): Item[] => [{ text: name, go: () => (this.menu = new TextUi(['Reset OK?', `  ${name}`, '[=]  :Yes', '[AC] :Cancel'].map((t) => this.t(t)), {
       '=': () => {
         f()
-        this.menu = new TextUi(['Reset!', `  ${this.t(name)}`, '', 'Press [AC] key'], { ac: () => (this.menu = undefined) })
+        this.menu = new TextUi(['Reset!', `  ${name}`, '', 'Press [AC] key'].map((t) => this.t(t)), { ac: () => (this.menu = undefined) })
       },
       ac: () => (this.menu = undefined),
     })) }]
@@ -562,7 +562,7 @@ export class TableUi implements Ui {
       const cols: ('f' | 'g')[] = g ? ['f', 'g'] : ['f']
       const max = m.set.table === 'fg' ? 30 : 45
       m.ui = new FormUi(m, {
-        title: ['Table Range'], fields: rangeFields(m.tab), ac: this.home,
+        title: ['Table Range'], fields: rangeFields(m.tab), indent: true, ac: this.home,
         done: () => {
           const xs = tableRows(m.tab, max)
           const grid = tableGrid(m, m.tab, { f, g }, { ac: this.home, max, cols })
@@ -578,6 +578,6 @@ export class TableUi implements Ui {
   }
   screen(): WizScreen {
     const ed = this.eds[this.i]
-    return { k: 'calc', title: `${this.i}(x)=`, math: this.m.mathIn, expr: ed.root, cursor: ed.cur, shape: ed.shape }
+    return { k: 'calc', title: `${this.i}(𝑥)=`, math: this.m.mathIn, expr: ed.root, cursor: ed.cur, shape: ed.shape }
   }
 }

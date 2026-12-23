@@ -12,7 +12,7 @@ export const LCD_H = 31
 export interface Frame {
   w: number
   h: number
-  /** One byte per dot, row by row. */
+  /** One byte per dot, row by row: 0 clear, 1 dark, 2 grey (newer models only). */
   dots: Uint8Array
   /** Where the blinking cursor goes. */
   cursor?: { x: number; y: number; w: number; h: number }

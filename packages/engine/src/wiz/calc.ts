@@ -644,7 +644,7 @@ export class CalcUi implements Ui {
         m.attempt(() => {
           const r = solve(s.ast, s.rhs, name, from ?? (m.vars[name] as Real), m.ctx())
           if (!r.converged) {
-            m.ui = new TextUi(['Continue:[=]', `${name}=`, `  ${m.plain(r.x)}`], { '=': () => go(name, p, r.x), ac: () => this.blank() })
+            m.ui = new TextUi([m.t('Continue:[=]'), `${name}=`, `  ${m.plain(r.x)}`], { '=': () => go(name, p, r.x), ac: () => this.blank() })
             return
           }
           m.vars[name] = r.x

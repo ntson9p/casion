@@ -119,11 +119,13 @@ export type WizScreen =
     fields: FormField[]
     /** Characters set aside for the labels. */
     pad: number
+    /** Labels start one character in from the left. */
+    indent?: boolean
     button?: { text: string; on: boolean; off?: boolean }
     scroll?: Scroll
     cursor?: Cursor
   }
-  | { k: 'values'; title?: string; rows: { label: string; value: Row; on?: boolean; lock?: boolean }[]; cols: number; scroll?: Scroll }
+  | { k: 'values'; title?: string; rows: { label: string; value: Row; on?: boolean; lock?: boolean }[]; cols: number; scroll?: Scroll; /** Labels at the left edge and values at the right. */ spread?: boolean }
   | {
     k: 'grid'
     style: 'bars' | 'matrix' | 'sheet'

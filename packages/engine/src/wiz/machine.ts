@@ -15,7 +15,7 @@ import { CalcUi, type ResultState, type Shown } from './calc.ts'
 import { ErrorUi, GridUi, MenuUi, SolutionsUi, type MenuSpec, type Solution } from './ui.ts'
 import { WIZ_DEFAULTS, type App, type Ui, type WizDisplay, type WizSettings } from './types.ts'
 import { translate } from './vi.ts'
-import { viewWidth } from './measure.ts'
+import { boxWidth, WIZ_W } from './render.ts'
 
 const MODES: Record<App, Mode> = {
   Calculate: 'COMP', Complex: 'CMPLX', 'Base-N': 'BASE-N', Matrix: 'MATRIX', Vector: 'VECTOR', Statistics: 'STAT', Distribution: 'DIST', Table: 'TABLE', Equation: 'EQN',
@@ -111,7 +111,7 @@ export abstract class Wiz {
   }
   /** Text in the language of the menus. */
   t(s: string): string {
-    return this.set.lang === 'vi' ? translate(s, this.model) : s
+    return this.set.lang === 'vi' ? translate(s) : s
   }
   /** Name of a number base above the input. */
   abstract baseLabel(b: Base): string
@@ -172,7 +172,8 @@ export abstract class Wiz {
   }
   /** How many character widths of a result do not fit on the screen. */
   overflow(v: View): number {
-    return Math.max(0, Math.ceil((viewWidth(v, this.mathIn) - 188) / 11))
+    const { comma, separator } = this.set
+    return Math.max(0, Math.ceil((boxWidth(v, { comma, separator, sans: !this.numbered }) - WIZ_W + 1) / 11))
   }
 
   // -------------------------------------------------------------- keys
