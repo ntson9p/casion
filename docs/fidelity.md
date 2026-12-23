@@ -68,7 +68,8 @@ keys you pressed and what each screen showed.
 ## Different on purpose
 
 - **The QR code holds plain text**: the calculation, table or data on the screen, for any phone to read.
-  On a real fx-880BTG it leads to a CASIO website; this project does not imitate that link.
+  On a real fx-880BTG it leads to a CASIO website; this project does not imitate that link. The code on the
+  Get Started screen leads to this project instead, and there is no calculator ID.
 - **Long calculations stop.** Σ, Π and ∫ give `Time Out` after 20,000 evaluations of the expression, or
   fewer when it contains many functions. The real limits are not in the guides. The slowest one measured
   took about 5 seconds to stop.
