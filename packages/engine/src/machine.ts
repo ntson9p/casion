@@ -424,6 +424,8 @@ export class Machine {
       this.ans = this.preAns = R.int(0)
       this.mats = {}
       this.vcts = {}
+      // The matrix or vector being edited is gone, also for an error message that would go back to it.
+      if (!(this.ui instanceof CalcUi) && (this.mode === 'MATRIX' || this.mode === 'VECTOR')) this.ui = new CalcUi(this)
     }
     this.openMenu([{
       lines: ['Clear?', '1:Setup 2:Memory', '3:All'],
@@ -926,7 +928,7 @@ class CalcUi implements Ui {
     if (a.startsWith('base:')) {
       m.attempt(() => {
         const b = a.slice(5) as Base
-        if (this.res?.real) baseText(BigInt(this.res.real.d.toFixed(0)), b)
+        this.fits(this.res, b)
         m.base = b
       }, this.fix())
       return
@@ -967,6 +969,11 @@ class CalcUi implements Ui {
     editKey(ed, a)
   }
 
+  /** Binary has only 16 bits, so not every result can be shown in it. */
+  private fits(res: Shown | undefined, b: Base) {
+    if (this.m.mode === 'BASE-N' && res?.real) baseText(BigInt(res.real.d.toFixed(0)), b)
+  }
+
   private vertical(a: 'up' | 'down') {
     const { m, ed } = this
     const h = m.history
@@ -986,12 +993,16 @@ class CalcUi implements Ui {
   }
   private showHistory(i: number) {
     const { root, result } = this.m.history[i]
-    this.at = i
-    this.ed.load(root)
-    this.stmts = []
-    this.si = 0
-    this.again = undefined
-    this.res = new Shown(this.m, { ...result })
+    this.m.attempt(() => {
+      const res = new Shown(this.m, { ...result })
+      this.fits(res, this.m.base)
+      this.at = i
+      this.ed.load(root)
+      this.stmts = []
+      this.si = 0
+      this.again = undefined
+      this.res = res
+    }, this.fix())
   }
 
   private execute(decimal: boolean) {

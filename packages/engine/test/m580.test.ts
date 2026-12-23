@@ -53,6 +53,9 @@ group('settings', () => {
     expect(res('ALPHA NEG =', m)).toBe('7')
     expect(res('SHIFT 9 2 = AC ALPHA NEG =', m)).toBe('0')
   })
+  it('leaves the editor when its vector is cleared, also from an error', () => {
+    for (const typed of ['5 =', '3 EXP =']) expect(res(`MENU 5 1 3 ${typed} SHIFT 9 2 = AC RIGHT 1 + 2 =`), typed).toBe('3')
+  })
 })
 
 group('basic calculations', () => {

@@ -223,8 +223,8 @@ export class Fx580 extends Wiz {
     }
     const memory = () => {
       this.clearMemory()
-      // An editor for a matrix or vector that is gone has nothing left to show.
-      if (this.ui instanceof GridUi && ['Matrix', 'Vector'].includes(this.app)) this.start(this.app)
+      // An editor for a matrix or vector that is gone has nothing left to show, nor an error message that leads back to it.
+      if (!(this.ui instanceof CalcUi) && ['Matrix', 'Vector'].includes(this.app)) this.start(this.app)
     }
     this.openMenu({ title: ['Reset?'], rows: [ask('Setup Data', setup), ask('Memory', memory), ask('Initialize All', () => (memory(), setup()))] })
   }

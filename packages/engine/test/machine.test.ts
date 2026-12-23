@@ -62,6 +62,19 @@ group('screen', () => {
   })
 })
 
+it('says so when an earlier result does not fit in binary', () => {
+  const m = new Machine().type(parseKeys('MODE 4 66306 = AC LOG UP'))
+  expect(readScreen(m).error).toBe('Math ERROR')
+  expect(readScreen(m.type(parseKeys('AC 1 + 1 ='))).result).toBe('0000000000000010')
+})
+
+it('leaves the matrix or vector editor when memory is cleared', () => {
+  for (const mode of ['MODE 6 1 1', 'MODE 8 1 1', 'MODE 6 1 1 / =']) {
+    const m = new Machine().type(parseKeys(`${mode} 5 = SHIFT 9 2 = AC 1 + 2 =`))
+    expect(readScreen(m).result, mode).toBe('3')
+  }
+})
+
 it('never crashes, whatever is pressed', () => {
   let r = 20261222
   const rnd = () => (r = (Math.imul(r, 1664525) + 1013904223) >>> 0) / 2 ** 32
